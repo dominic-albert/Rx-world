@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RX World Booth QR Codes</title>
+  <script type="importmap">{ "imports": { "qrcode-generator": "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm" } }</script>
+  <style>
+    body { margin: 0; font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif; background: #f3f5f8; color: #0b1f3a; }
+    header { padding: 24px 16px 8px; max-width: 980px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p { margin: 0; color: #4a5a72; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 16px; max-width: 980px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 14px; padding: 18px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,.06); border-top: 6px solid var(--c); break-inside: avoid; }
+    .card img { width: 100%; max-width: 220px; image-rendering: pixelated; }
+    .card b { display: block; font-size: 16px; margin-top: 8px; }
+    .card small { color: #6b7a90; }
+    @media print { header p { display: none; } body { background: #fff; } .card { box-shadow: none; border: 1px solid #ddd; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RX World Expo — booth QR codes</h1>
+    <p>Prototype test codes. Show one on a phone or print this page, then use “Use my camera” in the booth panel to do a real scan.</p>
+  </header>
+  <div class="grid" id="grid"></div>
+  <script type="module">
+    import qrcode from 'qrcode-generator';
+    import { BOOTHS, qrPayload } from './src/data/booths.js';
+    const grid = document.getElementById('grid');
+    for (const b of BOOTHS) {
+      const qr = qrcode(0, 'M'); qr.addData(qrPayload(b)); qr.make();
+      const card = document.createElement('div');
+      card.className = 'card'; card.style.setProperty('--c', b.color);
+      card.innerHTML = `${qr.createImgTag(8, 16)}<b>${b.name}</b><small>Booth ${b.code} · ${b.category}</small>`;
+      grid.append(card);
+    }
+  </script>
+</body>
+</html>

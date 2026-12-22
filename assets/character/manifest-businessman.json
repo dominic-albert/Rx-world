@@ -1,0 +1,51 @@
+{
+ "slug": "businessman",
+ "triangles": 427330,
+ "texture_px": 4096,
+ "triangles_light": 213665,
+ "texture_px_light": 1024,
+ "files": {
+  "glb": {
+   "name": "businessman.glb",
+   "bytes": 16136216
+  },
+  "blend": {
+   "name": "businessman.blend",
+   "bytes": 20029494
+  },
+  "fbx": {
+   "name": "businessman.fbx",
+   "bytes": 27279900
+  },
+  "obj": {
+   "name": "businessman-obj.zip",
+   "bytes": 12499752
+  },
+  "usdz": {
+   "name": "businessman.usdz",
+   "bytes": 25083405
+  },
+  "glb_light": {
+   "name": "businessman-light.glb",
+   "bytes": 6725868
+  },
+  "fbx_light": {
+   "name": "businessman-light.fbx",
+   "bytes": 13191324
+  }
+ },
+ "extras": {
+  "license": "CC0-1.0",
+  "source": "grab3d.com",
+  "dimensions_m": "1.060 x 0.349 x 1.800",
+  "triangles": 427330,
+  "variant": "download",
+  "generator": "Created by grab3d",
+  "created": "2026-09-28"
+ },
+ "origin": {
+  "method": "ai-assisted",
+  "detail": "Base mesh and textures generated with an AI image-to-3D tool (Meshy), then cleaned up, scaled, textured and checked in Blender.",
+  "ai_content": true
+ }
+}

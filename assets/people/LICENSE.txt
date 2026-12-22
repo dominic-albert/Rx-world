@@ -1,0 +1,20 @@
+Visitor / NPC character models
+
+Source: Grab3D (https://grab3d.com/models/characters/)
+  business-woman  - https://grab3d.com/models/characters/business-woman/
+  man             - https://grab3d.com/models/characters/man/            (Casual Man)
+  woman           - https://grab3d.com/models/characters/woman/          (Casual Woman)
+  teacher         - https://grab3d.com/models/characters/teacher/
+  woman-in-sweater- https://grab3d.com/models/characters/woman-in-sweater/
+  elderly-man     - https://grab3d.com/models/characters/elderly-man/
+
+Licence: CC0 1.0 Universal (public domain dedication). No attribution required.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Disclosure: Grab3D states these models are AI-assisted (generated with Meshy
+image-to-3D, then cleaned up and rigged in Blender).
+
+Modifications: triangle count reduced (~45k each, meshoptimizer) and textures
+downsized (1024 colour / 512 normal & roughness) for real-time crowds.
+The *-far.glb files are distant versions of the same models (~12k triangles,
+colour baked from the texture into the vertices, no textures).
