@@ -13,6 +13,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { loadModelAvatar } from '../player/ModelAvatar.js';
 import { canvas, toTexture, FONT, drawMark } from './textures.js';
 import { HOME, KERB } from './Town.js';
+import { EVENT } from '../data/booths.js';
 
 const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
@@ -95,20 +96,52 @@ function screenTexture(kind) {
   x.fillStyle = '#ffbd2e'; x.beginPath(); x.arc(40, 17, 6, 0, 7); x.fill();
   x.fillStyle = '#28c840'; x.beginPath(); x.arc(60, 17, 6, 0, 7); x.fill();
   x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(90, 8, 400, 18);
-  x.fillStyle = '#c9d6ea'; x.font = `500 12px ${FONT}`; x.fillText('register.rxworldexpo.example', 100, 21);
+  x.fillStyle = '#c9d6ea'; x.font = `500 12px ${FONT}`; x.fillText(kind === 'laptop' ? `${EVENT.site}/` : EVENT.regSite, 100, 21);
   if (kind === 'laptop') {
-    drawMark(x, 'rx', 120, 120, 90, '#ff3d6e');
-    x.fillStyle = '#fff'; x.font = `700 34px ${FONT}`; x.fillText('Register for RX World Expo 2026', 60, 210);
-    x.font = `400 18px ${FONT}`; x.fillStyle = '#b4c0d3'; x.fillText('Innovation Hall A · 20–22 October 2026', 60, 245);
-    for (let i = 0; i < 3; i++) { x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(60, 285 + i * 52, 420, 38); }
-    x.fillStyle = '#ff3d6e'; x.fillRect(60, 440 - 10, 180, 34);
-    x.fillStyle = '#8fa3c2'; x.font = `500 13px ${FONT}`; x.fillText('Powered by Mercury', 620, 462);
+    // Mirrors the show website's home page as the visitor sees it on the laptop (RegSite.js):
+    // charcoal header with the NEXORA mark and date strip, dark hero, then the facts bar.
+    x.fillStyle = '#ffffff'; x.fillRect(0, 34, 768, 446);
+    x.fillStyle = '#2b2b2b'; x.fillRect(0, 34, 768, 52);
+    drawMark(x, 'nexora', 34, 60, 26, '#ff3d6e');
+    x.fillStyle = '#fff'; x.font = `900 15px ${FONT}`; x.fillText(EVENT.short, 54, 58);
+    x.fillStyle = '#ff3d6e'; x.font = `700 9px ${FONT}`; x.fillText('EXPO 2026', 54, 70);
+    x.fillStyle = '#bdbdbd'; x.font = `500 10.5px ${FONT}`;
+    x.fillText(EVENT.dates, 190, 56); x.fillText(EVENT.venue, 190, 70);
+    x.fillStyle = '#ff3d6e'; x.beginPath(); x.roundRect(624, 47, 112, 26, 13); x.fill();
+    x.fillStyle = '#fff'; x.font = `700 11.5px ${FONT}`; x.fillText('Register now', 648, 64);
+    // nav strip
+    x.fillStyle = '#f4f4f6'; x.fillRect(0, 86, 768, 28);
+    x.fillStyle = '#4a4a4a'; x.font = `600 10.5px ${FONT}`;
+    ['About Us', 'Visitor', 'Conference', 'Travel', 'Media'].forEach((t, i) => x.fillText(t, 36 + i * 86, 104));
+    // hero
+    const hg = x.createLinearGradient(0, 114, 768, 330); hg.addColorStop(0, '#20222b'); hg.addColorStop(1, '#3a2030');
+    x.fillStyle = hg; x.fillRect(0, 114, 768, 216);
+    x.save(); x.beginPath(); x.rect(0, 114, 768, 216); x.clip();
+    x.fillStyle = 'rgba(255,61,110,.16)'; x.beginPath(); x.arc(650, 228, 120, 0, 7); x.fill(); x.restore();
+    x.fillStyle = '#ff7ea1'; x.font = `700 11px ${FONT}`; x.fillText(`${EVENT.dates} · ${EVENT.venue}`, 40, 152);
+    x.fillStyle = '#fff'; x.font = `800 29px ${FONT}`;
+    x.fillText('Where the future of', 40, 196); x.fillText('retail comes to life', 40, 230);
+    x.fillStyle = '#cfcbd6'; x.font = `500 11.5px ${FONT}`;
+    x.fillText('Three days of new products, live demos, big ideas and the', 40, 258);
+    x.fillText('connections that move business forward.', 40, 275);
+    x.fillStyle = '#9a96a4'; x.font = `500 10.5px ${FONT}`; x.fillText(`${EVENT.hall} · Doors open 10:00`, 40, 310);
+    // facts bar
+    [['3', 'days of business'], ['280+', 'exhibiting brands'], ['20,000+', 'trade visitors'], ['60+', 'conference sessions']].forEach(([n, l], i) => {
+      const cx2 = 96 + i * 192;
+      x.fillStyle = '#2b2b2b'; x.font = `800 24px ${FONT}`; x.textAlign = 'center'; x.fillText(n, cx2, 374);
+      x.fillStyle = '#6b6b6b'; x.font = `500 11px ${FONT}`; x.fillText(l, cx2, 392);
+      x.textAlign = 'left';
+    });
+    x.strokeStyle = '#e4e4e8'; x.lineWidth = 1; x.beginPath(); x.moveTo(40, 410); x.lineTo(728, 410); x.stroke();
+    x.fillStyle = '#2b2b2b'; x.font = `700 14px ${FONT}`; x.fillText('One hall. The whole retail value chain.', 40, 438);
+    x.fillStyle = '#6b6b6b'; x.font = `500 11px ${FONT}`; x.fillText('About the show · Discover · Connect · Learn', 40, 458);
+    x.fillStyle = '#9a9a9a'; x.font = `500 11px ${FONT}`; x.fillText('Powered by Mercury', 636, 458);
   } else {
     x.fillStyle = '#fff'; x.font = `700 26px ${FONT}`; x.fillText('Inbox', 30, 80);
     for (let i = 0; i < 7; i++) {
       x.fillStyle = i === 0 ? 'rgba(255,61,110,.25)' : 'rgba(255,255,255,.06)'; x.fillRect(30, 100 + i * 50, 708, 42);
       x.fillStyle = '#e8eef8'; x.font = `600 15px ${FONT}`;
-      x.fillText(['RX World Expo — registration is open', 'Q4 supplier review', 'Re: trade show budget', 'Travel booking confirmed', 'Team stand-up notes', 'Sample request', 'Newsletter'][i], 46, 126 + i * 50);
+      x.fillText([`${EVENT.name} — registration is open`, 'Q4 supplier review', 'Re: trade show budget', 'Travel booking confirmed', 'Team stand-up notes', 'Sample request', 'Newsletter'][i], 46, 126 + i * 50);
     }
   }
   return toTexture(c);
@@ -445,11 +478,11 @@ export class Office {
 
     K.build(room);
 
-    // Lighting: soft daylight through the glazing (area light), warm ceiling fill and the task lamp.
-    const sky = new THREE.RectAreaLight('#eef3ff', 4.2, RZ1 - RZ0 - 0.4, CEIL - 0.2);
+    // Lighting: soft daylight through the glazing (area light), warm ceiling fill and the task lamp. Tuned for the filmic grade at exposure 0.86.
+    const sky = new THREE.RectAreaLight('#eef3ff', 3.5, RZ1 - RZ0 - 0.4, CEIL - 0.2);
     sky.position.set(RX0 + 0.05, CEIL / 2, (RZ0 + RZ1) / 2); sky.rotation.y = -Math.PI / 2; room.add(sky);
-    const ceil = new THREE.PointLight('#fff1dc', 4, 10, 1.6); ceil.position.set(1.6, 2.6, 2.6); room.add(ceil);
-    const lamp = new THREE.PointLight('#ffd9a8', 1.6, 3.5, 2); lamp.position.set(0.62, 1.1, -0.5); room.add(lamp);
+    const ceil = new THREE.PointLight('#fff1dc', 3.0, 10, 1.6); ceil.position.set(1.6, 2.6, 2.6); room.add(ceil);
+    const lamp = new THREE.PointLight('#ffd9a8', 2.2, 3.5, 2); lamp.position.set(0.62, 1.1, -0.5); room.add(lamp);
     this.interiorLights = [sky, ceil, lamp];
     this.lightsOn = true;
   }
@@ -492,8 +525,10 @@ export class Office {
 
   update(dt) {
     this.t += dt;
-    this.person.update(dt, 0, { pose: 'sit', typing: this.typing });
+    if (this.lapse) this.lapse.update(dt); // the "days pass" time-lapse drives the visitor (timelapse.js)
+    else this.person.update(dt, 0, { pose: 'sit', typing: this.typing });
     this._prev.copy(this.camera.position);
+    if (this.lapseCam) { this.cam.pos.copy(this.lapseCam.pos); this.cam.look.copy(this.lapseCam.look); this.camera.position.copy(this.cam.pos); this.camera.lookAt(this.cam.look); return; }
     if (this.mode !== 'shots') {
       if (this.mode === 'cinematic') {
         this.cineT += dt;

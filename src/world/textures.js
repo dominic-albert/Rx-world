@@ -26,22 +26,60 @@ function noise(ctx, w, h, amount, alpha = 0.05) {
   }
 }
 
-// Polished concrete tiles, 4 tiles per texture repeat.
+// Polished concrete tiles, 4 tiles per texture repeat. Mid-grey, not near-white: a bright floor
+// with no tonal range is most of what makes a render look like plastic.
 export function floorTexture() {
-  const [c, ctx] = canvas(1024, 1024);
-  ctx.fillStyle = '#9da2a8'; ctx.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 40; i++) {
-    const g = ctx.createRadialGradient(Math.random() * 1024, Math.random() * 1024, 0, Math.random() * 1024, Math.random() * 1024, 300);
-    g.addColorStop(0, `rgba(255,255,255,${Math.random() * 0.05})`); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 1024);
+  const N = 2048, T = N / 2; // 4 tiles per repeat, 1024 px per tile
+  const [c, ctx] = canvas(N, N);
+  ctx.fillStyle = '#868b92'; ctx.fillRect(0, 0, N, N);
+  // Cloudy polish: broad, soft tonal drift (troweling marks), never a flat colour.
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * N, y = Math.random() * N, r = 120 + Math.random() * 520;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const v = Math.random() > 0.45 ? 255 : 40;
+    g.addColorStop(0, `rgba(${v},${v},${v + 6},${0.025 + Math.random() * 0.045})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, N, N);
   }
-  noise(ctx, 1024, 1024, 25000, 0.06);
-  ctx.strokeStyle = 'rgba(60,64,70,0.35)'; ctx.lineWidth = 2;
+  // Fine aggregate: tiny, low-contrast flecks (the old coarse speckle read as noise).
+  for (let i = 0; i < 160000; i++) {
+    const v = Math.random() > 0.5 ? 235 : 55;
+    ctx.fillStyle = `rgba(${v},${v},${v},${Math.random() * 0.06})`;
+    ctx.fillRect(Math.random() * N, Math.random() * N, 1, 1);
+  }
+  for (let i = 0; i < 2600; i++) { // occasional larger stones in the polished slab
+    const v = 95 + Math.random() * 90;
+    ctx.fillStyle = `rgba(${v},${v},${v + 4},${0.10 + Math.random() * 0.12})`;
+    ctx.beginPath(); ctx.ellipse(Math.random() * N, Math.random() * N, 1 + Math.random() * 2.2, 1 + Math.random() * 1.6, Math.random() * 3, 0, 6.3); ctx.fill();
+  }
+  // Saw-cut joints: a dark groove with a faint bright lip (the normal map turns this into depth).
   for (let i = 0; i <= 2; i++) {
-    ctx.beginPath(); ctx.moveTo(i * 512, 0); ctx.lineTo(i * 512, 1024); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, i * 512); ctx.lineTo(1024, i * 512); ctx.stroke();
+    for (const [col, w, off] of [['rgba(46,50,56,0.55)', 3, 0], ['rgba(255,255,255,0.10)', 1, 2.5]]) {
+      ctx.fillStyle = col;
+      ctx.fillRect(i * T - w / 2 + off, 0, w, N); ctx.fillRect(0, i * T - w / 2 + off, N, w);
+    }
   }
   return toTexture(c, { repeat: [20, 15], aniso: 16 });
+}
+
+// Where the polish is worn: broad soft patches plus darker, rougher grout lines. Fed to the
+// floor's roughnessMap so reflections of the roof lights break up instead of mirroring evenly.
+export function floorRoughness() {
+  const [c, ctx] = canvas(512, 512);
+  ctx.fillStyle = '#4a4a4a'; ctx.fillRect(0, 0, 512, 512);     // mid roughness over the slab
+  for (let i = 0; i < 70; i++) {
+    const r = 40 + Math.random() * 170;
+    const g = ctx.createRadialGradient(Math.random() * 512, Math.random() * 512, 0, Math.random() * 512, Math.random() * 512, r);
+    const v = Math.random() > 0.5 ? 255 : 0;
+    g.addColorStop(0, `rgba(${v},${v},${v},${0.05 + Math.random() * 0.16})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
+  }
+  noise(ctx, 512, 512, 14000, 0.1);
+  ctx.strokeStyle = 'rgba(235,235,235,0.9)'; ctx.lineWidth = 2;   // grout: rough, no reflection
+  for (let i = 0; i <= 1; i++) {
+    ctx.beginPath(); ctx.moveTo(i * 256, 0); ctx.lineTo(i * 256, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * 256); ctx.lineTo(512, i * 256); ctx.stroke();
+  }
+  return toTexture(c, { repeat: [20, 15], srgb: false, aniso: 8 });
 }
 
 export function carpetTexture(hex, repeat = [1, 1]) {
@@ -106,6 +144,14 @@ export function drawMark(ctx, mark, cx, cy, size, color) {
     case 'drop': ctx.moveTo(0, -r); ctx.bezierCurveTo(r * 0.9, 0, r * 0.7, r, 0, r); ctx.bezierCurveTo(-r * 0.7, r, -r * 0.9, 0, 0, -r); ctx.fill(); break;
     case 'sun': ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2); ctx.fill(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ctx.fillRect(Math.cos(a) * r * 0.7 - r * 0.08, Math.sin(a) * r * 0.7 - r * 0.08, r * 0.16, r * 0.16); } break;
     case 'triangle': ctx.moveTo(0, -r); ctx.lineTo(r * 0.95, r * 0.75); ctx.lineTo(-r * 0.95, r * 0.75); ctx.closePath(); ctx.fill(); break;
+    case 'nexora': { // the show's logo: a hexagon with an "N" (same as the registration site)
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      const P = [[0, -1], [0.8, -0.55], [0.8, 0.45], [0, 0.95], [-0.8, 0.45], [-0.8, -0.55]];
+      P.forEach(([px, py], i) => (i ? ctx.lineTo(px * r, py * r) : ctx.moveTo(px * r, py * r))); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = r * 0.17; ctx.beginPath();
+      ctx.moveTo(-0.35 * r, 0.35 * r); ctx.lineTo(-0.35 * r, -0.35 * r); ctx.lineTo(0.35 * r, 0.35 * r); ctx.lineTo(0.35 * r, -0.35 * r); ctx.stroke();
+      break;
+    }
     case 'rx': ctx.font = `800 ${size * 0.8}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('RX', 0, 0); break;
   }
   ctx.restore();
@@ -203,6 +249,20 @@ export function radialTexture(inner = 'rgba(0,0,0,0.55)', outer = 'rgba(0,0,0,0)
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
   g.addColorStop(0, inner); g.addColorStop(1, outer);
   ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  return toTexture(c, { srgb: false });
+}
+
+// Soft light pool cast on the floor by a lamp overhead. Painted with a falloff closer to a real
+// luminaire than a plain gradient: a bright core, a long soft skirt, and nothing at the rim.
+export function poolTexture(core = 1) {
+  const [c, ctx] = canvas(256, 256);
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, `rgba(255,255,255,${core})`);
+  g.addColorStop(0.28, `rgba(255,255,255,${core * 0.74})`);
+  g.addColorStop(0.58, `rgba(255,255,255,${core * 0.27})`);
+  g.addColorStop(0.82, `rgba(255,255,255,${core * 0.06})`);
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
   return toTexture(c, { srgb: false });
 }
 

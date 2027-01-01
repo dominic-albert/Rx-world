@@ -1,159 +1,225 @@
-// The expo crowd as real rigged people. Six professionally modelled characters (CC0, Grab3D —
-// see assets/people/LICENSE.txt) are loaded once; every visitor, exhibitor and staff member is a
-// skinned clone of one of them with its own outfit colourway, height and build, so nobody looks
-// like the next person — or like the player (whose model is never used for the crowd).
+// The expo crowd as real rigged people: Microsoft Rocketbox characters (MIT, © 2020 Microsoft — see
+// assets/characters/rocketbox/LICENSE-ROCKETBOX.md and CREDITS.md). Each character is loaded once and
+// turned into a crowd template: its head / body / hair meshes are merged into one skinned mesh with one
+// texture atlas (one draw call per person, ~7–9k triangles) and the 67 face morphs are dropped (the
+// crowd doesn't lip-sync). Every visitor, exhibitor and staff member is a skinned clone with its own
+// height and build. The player's model is never used for the crowd.
 //
 // createPerson(look) returns the same API as the old procedural humanoid:
 //   { root, update(dt, speed, { talk, listen, wave, act, pose, lookYaw }) }
-// A tiny procedural stand-in shows until the models arrive, and for people far away / beyond the
-// on-screen budget (updatePeople picks the nearest visible people every few frames).
+// A tiny procedural stand-in shows until the models arrive, and for people off screen (updatePeople
+// picks the nearest visible people every few frames).
+import { talkMouth } from './lipSync.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createLowHumanoid } from '../player/Avatar.js';
 import { stripRootMotion, buildMotions, clipSpeed, pickClip, createDriver } from '../player/rig.js';
+import { rocketboxLoader, toMixamo, renameClip } from '../player/rocketbox.js';
 
-const DIR = 'assets/people/';
-// Outfit colourways: recolour one clothing hue band (from ± width, saturated pixels only) to a new
-// hue/saturation/brightness, and optionally tint neutral greys (suits). Skin and hair are untouched.
-const KINDS = {
-  'business-woman': { fem: 1, h: 1.68, low: { frame: 'f', skin: '#e9c2a4', hair: '#1c1714', hairStyle: 'bob', jacket: '#2a2c31', shirt: '#f2f2f2', pants: '#2a2c31' },
-    variants: [{}, { grey: [0.6, 0.32, 1.25], low: { jacket: '#27375a', pants: '#27375a' } }, { grey: [0.07, 0.22, 2.1], low: { jacket: '#7a6a58', pants: '#7a6a58' } }, { grey: [0.95, 0.25, 1.3], low: { jacket: '#5a2f3a', pants: '#5a2f3a' } }] },
-  man: { h: 1.8, low: { frame: 'm', skin: '#e2b48e', hair: '#3a2416', hairStyle: 'quiff', jacket: '#5a6138', shirt: '#ece7dc', pants: '#26324c' },
-    variants: [{}, { band: [0.2, 0.07, 0.25, 0.61, 0.9, 0.7], low: { jacket: '#2b3550' } }, { band: [0.2, 0.07, 0.25, 0.0, 0.85, 0.7], low: { jacket: '#5b2a2c' } }, { band: [0.2, 0.07, 0.25, 0.08, 0.15, 0.9], low: { jacket: '#5a5752' } }] },
-  woman: { fem: 1, h: 1.7, low: { frame: 'f', skin: '#efc6a8', hair: '#7a3a22', hairStyle: 'curly', jacket: '#b85a34', shirt: '#f4f4f4', pants: '#1d2550' },
-    variants: [{}, { band: [0.04, 0.05, 0.55, 0.58, 0.7, 0.75], low: { jacket: '#3d5a7a' } }, { band: [0.04, 0.05, 0.55, 0.36, 0.55, 0.8], low: { jacket: '#4d6b4a' } }, { band: [0.65, 0.07, 0.3, 0.0, 0.05, 0.45], low: { pants: '#1d1d1f' } }] },
-  teacher: { h: 1.78, low: { frame: 'm', skin: '#e3b08e', hair: '#bdbdbd', hairStyle: 'bald', jacket: '#7a5a3e', shirt: '#e8e2d6', pants: '#b39a72', glasses: '#3b2a1e' },
-    variants: [{}, { band: [0.24, 0.08, 0.2, 0.62, 0.8, 0.8], low: {} }, { band: [0.24, 0.08, 0.2, 0.98, 0.8, 0.8], low: {} }] },
-  'woman-in-sweater': { fem: 1, h: 1.65, low: { frame: 'f', skin: '#c98e68', hair: '#2e1d14', hairStyle: 'bun', shirt: '#e0a830', pants: '#30558a' },
-    variants: [{}, { band: [0.12, 0.05, 0.4, 0.98, 0.85, 0.75], low: { shirt: '#a8343a' } }, { band: [0.12, 0.05, 0.4, 0.48, 0.6, 0.7], low: { shirt: '#2f7a78' } }, { band: [0.12, 0.05, 0.4, 0.1, 0.18, 1.15], low: { shirt: '#e8dcc6' } }] },
-  'elderly-man': { h: 1.74, low: { frame: 'm', skin: '#efc3a2', hair: '#d8d8d8', hairStyle: 'short', jacket: '#4f6a3a', shirt: '#efe9dc', pants: '#6e4428', glasses: '#8a8f96' },
-    variants: [{}, { band: [0.26, 0.08, 0.2, 0.62, 0.7, 0.8], low: { jacket: '#2f3f5e' } }, { band: [0.26, 0.08, 0.2, 0.02, 0.6, 0.75], low: { jacket: '#5e2f30' } }] },
+const DIR = 'assets/characters/rocketbox/';
+const CLIPS = ['idle', 'walk', 'talk', 'listen', 'wave'];
+const ALIAS = { sit: 'sit_chair_idle', type: 'sit_table_idle' };
+
+// The cast. Everyone on the show floor is business formal, smart business casual or formal national
+// dress. g: 'm' | 'f' pool; w: weight in its pool; tags pick who suits a casting (suit, senior, casual);
+// low: colours for the distant / loading stand-in.
+const SUITM = { frame: 'm', shirt: '#f0f0f0' }, SUITF = { frame: 'f', shirt: '#f2f2f2' };
+const CAST = {
+  // Gulf national dress: thobe with keffiyeh and agal, or thobe with a kufi cap.
+  Male_Adult_19: { g: 'm', w: 1.4, tags: 'gulf', low: { frame: 'm', skin: '#c99a76', hair: '#e9e4e4', hairStyle: 'short', jacket: '#f4f4f2', shirt: '#f4f4f2', pants: '#f4f4f2' } },
+  Male_Adult_21: { g: 'm', w: 1.4, tags: 'gulf', low: { frame: 'm', skin: '#c99a76', hair: '#e9d9d9', hairStyle: 'short', jacket: '#f4f4f2', shirt: '#f4f4f2', pants: '#f4f4f2' } },
+  Male_Adult_15: { g: 'm', w: 1.1, tags: 'gulf', low: { frame: 'm', skin: '#b5835e', hair: '#e8e0cc', hairStyle: 'short', jacket: '#eee8dc', shirt: '#eee8dc', pants: '#eee8dc' } },
+  // Suits.
+  Business_Male_01: { g: 'm', w: 1, tags: 'suit', low: { ...SUITM, skin: '#e8bfa0', hair: '#2a1d16', hairStyle: 'short', jacket: '#1f2126', pants: '#1f2126' } },
+  Business_Male_02: { g: 'm', w: 1, tags: 'suit', low: { ...SUITM, skin: '#e3b896', hair: '#1c1714', hairStyle: 'short', jacket: '#26304a', pants: '#26304a' } },
+  Business_Male_04: { g: 'm', w: 1, tags: 'suit senior', low: { ...SUITM, skin: '#e6b99a', hair: '#bdb6ae', hairStyle: 'bald', jacket: '#3b3e38', pants: '#2a2c2a' } },
+  Business_Male_05: { g: 'm', w: 1, tags: 'suit', low: { ...SUITM, skin: '#7a5038', hair: '#141110', hairStyle: 'short', jacket: '#1d1e22', pants: '#1d1e22' } },
+  Business_Male_06: { g: 'm', w: 0.8, tags: 'smart', low: { frame: 'm', skin: '#d9a985', hair: '#1c1714', hairStyle: 'short', jacket: '#f2f2f2', shirt: '#f2f2f2', pants: '#1d1e22' } },
+  Business_Male_07: { g: 'm', w: 0.8, tags: 'smart senior', low: { frame: 'm', skin: '#efc4a6', hair: '#d8d8d8', hairStyle: 'short', jacket: '#eef0f4', shirt: '#eef0f4', pants: '#3e4a62' } },
+  // Smart business casual.
+  Male_Adult_03: { g: 'm', w: 0.8, tags: 'smart senior', low: { frame: 'm', skin: '#e8bc9c', hair: '#9c9a96', hairStyle: 'short', jacket: '#55524c', shirt: '#7a3434', pants: '#2a2a2c' } },
+  Male_Adult_08: { g: 'm', w: 0.7, tags: 'casual', low: { frame: 'm', skin: '#e6b48e', hair: '#3a2416', hairStyle: 'short', jacket: '#9fbfe0', shirt: '#9fbfe0', pants: '#2b3550' } },
+  Male_Adult_14: { g: 'm', w: 0.7, tags: 'casual', low: { frame: 'm', skin: '#e9bd9b', hair: '#6a4a2e', hairStyle: 'short', jacket: '#7d8079', shirt: '#7d8079', pants: '#b8a582' } },
+  Business_Female_01: { g: 'f', w: 1, tags: 'suit', low: { ...SUITF, skin: '#8a5a3e', hair: '#1a1412', hairStyle: 'bob', jacket: '#1d1e22', pants: '#1d1e22' } },
+  Business_Female_02: { g: 'f', w: 1, tags: 'suit', low: { ...SUITF, skin: '#efc8aa', hair: '#d8b878', hairStyle: 'bob', jacket: '#6a2a2a', pants: '#2a2020' } },
+  Business_Female_03: { g: 'f', w: 1, tags: 'suit', low: { ...SUITF, skin: '#e6bfa2', hair: '#2a1d16', hairStyle: 'bob', jacket: '#7a6a5a', pants: '#5a4a3e' } },
+  // Hijab with a long dress; black abaya.
+  Female_Adult_06: { g: 'f', w: 0.9, tags: 'gulf', low: { frame: 'f', skin: '#d9a985', hair: '#f2f0ea', hairStyle: 'bun', jacket: '#7d7440', shirt: '#7d7440', pants: '#7d7440' } },
+  Female_Adult_10: { g: 'f', w: 0.9, tags: 'gulf', low: { frame: 'f', skin: '#d9a985', hair: '#141414', hairStyle: 'bun', jacket: '#161616', shirt: '#161616', pants: '#161616' } },
+  Female_Adult_09: { g: 'f', w: 0.9, tags: 'smart', low: { frame: 'f', skin: '#efc6a8', hair: '#6a4a2e', hairStyle: 'bun', jacket: '#6a5e52', shirt: '#f2f2f2', pants: '#1d1d1f' } },
+  Female_Adult_14: { g: 'f', w: 0.9, tags: 'smart', low: { frame: 'f', skin: '#efc6a8', hair: '#7a5a3a', hairStyle: 'bob', jacket: '#bdb3a4', shirt: '#f2f2f2', pants: '#2a2e3a' } },
+  Female_Adult_15: { g: 'f', w: 0.8, tags: 'smart', low: { frame: 'f', skin: '#efc6a8', hair: '#8a5a2e', hairStyle: 'curly', jacket: '#4a5aa0', shirt: '#4a5aa0', pants: '#1d1d1f' } },
+  Female_Adult_05: { g: 'f', w: 0.6, tags: 'casual', low: { frame: 'f', skin: '#c98e68', hair: '#2e1d14', hairStyle: 'bob', jacket: '#e8a8b8', shirt: '#f2f2f2', pants: '#3e5a80' } },
+  Female_Adult_11: { g: 'f', w: 0.6, tags: 'casual', low: { frame: 'f', skin: '#c98e68', hair: '#2e1d14', hairStyle: 'bob', jacket: '#4a3024', shirt: '#4a3024', pants: '#4a3024' } },
 };
-const NAMES = Object.keys(KINDS);
+const NAMES = Object.keys(CAST);
 
 // ---------------------------------------------------------------------------------------------
-const RECOLOUR = /* glsl */ `
-uniform vec4 uBand; uniform vec3 uBandTo; uniform vec3 uGrey;
-vec3 rx_rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)); vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y); float e=1e-10; return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x); }
-vec3 rx_hsv2rgb(vec3 c){ vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.); return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y); }
-`;
-const RECOLOUR_APPLY = /* glsl */ `
-#include <color_fragment>
-{
-  vec3 sc = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.0 / 2.2));
-  vec3 hsv = rx_rgb2hsv(sc);
-  if (uBand.y > 0.0) {
-    float d = abs(fract(hsv.x - uBand.x + 0.5) - 0.5);
-    float m = (1.0 - smoothstep(uBand.y * 0.6, uBand.y, d)) * smoothstep(uBand.z * 0.7, uBand.z, hsv.y) * step(0.08, hsv.z);
-    vec3 to = vec3(uBandTo.x, hsv.y * uBandTo.y, min(1.0, hsv.z * uBandTo.z));
-    hsv = mix(hsv, to, m);
+// Crowd template building.
+const ATLAS = 1024, CELL = ATLAS / 2, PAD = 4;
+const loader = rocketboxLoader();
+const load = (f) => loader.loadAsync(DIR + f);
+
+// meshoptimizer's simplifier (MIT) for the lightest tier; without it that tier keeps the full mesh.
+const simplifier = import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js')
+  .then(async (m) => { await m.MeshoptSimplifier.ready; return m.MeshoptSimplifier; })
+  .catch((e) => { console.warn('[people] no mesh simplifier; the 20 m+ tier keeps the full mesh', e?.message || e); return null; });
+
+/** One float geometry in the first mesh's bind space (gltfpack quantisation folded in), uv into its atlas cell. */
+function plainGeometry(mesh, ref, cell) {
+  const g = mesh.geometry, n = g.attributes.position.count, out = new THREE.BufferGeometry();
+  // Each skin's inverse binds include its own dequantisation: ref.inv[j] · S = inv[j]  ⇒  S = ref.inv[j]⁻¹ · inv[j].
+  const S = ref.skeleton.boneInverses[0].clone().invert().multiply(mesh.skeleton.boneInverses[0]).multiply(mesh.bindMatrix);
+  const N = new THREE.Matrix3().getNormalMatrix(S), v = new THREE.Vector3();
+  const P = new Float32Array(n * 3), Nn = new Float32Array(n * 3), U = new Float32Array(n * 2), SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4);
+  const A = g.attributes, s = (CELL - 2 * PAD) / ATLAS;
+  const remap = mesh.skeleton.bones.map((b) => Math.max(0, ref.skeleton.bones.indexOf(b))); // skins share bones, maybe not their order
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(A.position, i).applyMatrix4(S).toArray(P, i * 3);
+    v.fromBufferAttribute(A.normal, i).applyMatrix3(N).normalize().toArray(Nn, i * 3);
+    U[i * 2] = (cell[0] + PAD) / ATLAS + A.uv.getX(i) * s; U[i * 2 + 1] = (cell[1] + PAD) / ATLAS + A.uv.getY(i) * s;
+    let t = 0; for (let c = 0; c < 4; c++) { SI[i * 4 + c] = remap[A.skinIndex.getComponent(i, c)]; t += (SW[i * 4 + c] = A.skinWeight.getComponent(i, c)); }
+    if (t > 0) for (let c = 0; c < 4; c++) SW[i * 4 + c] /= t;
   }
-  if (uGrey.y > 0.0) {
-    float m = (1.0 - smoothstep(0.1, 0.16, hsv.y)) * smoothstep(0.06, 0.12, hsv.z) * (1.0 - smoothstep(0.62, 0.75, hsv.z));
-    vec3 to = vec3(uGrey.x, max(hsv.y, uGrey.y), min(1.0, hsv.z * uGrey.z));
-    hsv = mix(hsv, to, m);
-  }
-  diffuseColor.rgb = pow(rx_hsv2rgb(hsv), vec3(2.2));
-}`;
-function recoloured(base, v) {
-  if (!v.band && !v.grey) return base;
-  const m = base.clone();
-  const band = v.band || [0, 0, 0, 0, 1, 1], grey = v.grey || [0, 0, 1];
-  const u = { uBand: { value: new THREE.Vector4(band[0], band[1], band[2], 0) }, uBandTo: { value: new THREE.Vector3(band[3], band[4], band[5]) }, uGrey: { value: new THREE.Vector3(grey[0], grey[1], grey[2]) } };
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
-    sh.fragmentShader = RECOLOUR + sh.fragmentShader.replace('#include <color_fragment>', RECOLOUR_APPLY);
-  };
-  m.customProgramCacheKey = () => 'rx-recolour';
-  return m;
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); out.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
+  out.setIndex(new THREE.Uint32BufferAttribute(Uint32Array.from(g.index.array), 1));
+  return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-const loader = new GLTFLoader();
-const load = (f) => new Promise((res, rej) => loader.load(DIR + f, res, undefined, rej));
-const templates = {};
-let loaded = false;
+async function buildTemplate(name, clipsBase) {
+  const C = CAST[name];
+  const g = await load(name + '.mid.glb');
+  const model = g.scene;
+  toMixamo(model);
+  model.updateMatrixWorld(true);
+  const meshes = []; model.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
+  if (!meshes.length || meshes.length > 4) throw new Error(`unexpected mesh count ${meshes.length}`);
+  // The body gets the first atlas cell; then head, then the rest (hair / lashes, alpha-tested).
+  meshes.sort((a, b) => rank(a) - rank(b));
+  const ref = meshes[0];
+  // Atlas: 2×2 cells of 512² with a small gutter; the diffuse maps only (normal / roughness maps are
+  // left out: at crowd distances they cost far more memory than they add).
+  const cv = document.createElement('canvas'); cv.width = cv.height = ATLAS;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#808080'; cx.fillRect(0, 0, ATLAS, ATLAS);
+  const cells = [[0, 0], [CELL, 0], [0, CELL], [CELL, CELL]];
+  const geos = meshes.map((m, i) => {
+    const img = m.material.map?.image;
+    if (img) { cx.clearRect(cells[i][0], cells[i][1], CELL, CELL); cx.drawImage(img, cells[i][0] + PAD, cells[i][1] + PAD, CELL - 2 * PAD, CELL - 2 * PAD); }
+    return plainGeometry(m, ref, cells[i]);
+  });
+  for (const m of meshes) { // free the source textures (never uploaded) and morph data
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) { const t = m.material[k]; if (t) { t.image?.close?.(); t.dispose(); } }
+    m.material.dispose(); m.geometry.dispose();
+  }
+  const geo = mergeGeometries(geos, false); geos.forEach((x) => x.dispose());
+  const map = new THREE.CanvasTexture(cv); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.78, metalness: 0, alphaTest: 0.4, envMapIntensity: 0.45 });
+  const mesh = new THREE.SkinnedMesh(geo, mat); mesh.name = 'crowd-body';
+  ref.parent.add(mesh); mesh.bind(ref.skeleton, new THREE.Matrix4());
+  for (const m of meshes) m.parent.remove(m);
+  model.updateMatrixWorld(true);
 
-async function loadKind(name) {
-  const K = KINDS[name];
-  const g = await load(name + '.glb');
-  const model = g.scene, clips = g.animations.map((c) => stripRootMotion(c));
-  model.updateMatrixWorld(true);
-  clips.push(...buildMotions(model, clips));
-  let mesh = null; model.traverse((o) => { if (o.isSkinnedMesh && !mesh) mesh = o; });
-  mesh.material.envMapIntensity = 0.45;
-  model.updateMatrixWorld(true);
-  // Generous bounds (covers gestures and walking) so the renderer can frustum-cull each clone.
+  // Lightest tier (20 m+, ~12% of the triangles): a simplified index buffer over the same vertices.
+  // Only used where a person is a few dozen pixels tall: up close the layered clothing pokes through.
+  let tiny = null;
+  const MS = await simplifier;
+  if (MS) try {
+    const idx = geo.index.array, [ix] = MS.simplify(idx, geo.attributes.position.array, 3, Math.floor(idx.length * 0.12 / 3) * 3, 0.04, []);
+    tiny = new THREE.BufferGeometry();
+    for (const [key, a] of Object.entries(geo.attributes)) tiny.setAttribute(key, a);
+    tiny.setIndex(new THREE.Uint32BufferAttribute(ix, 1));
+  } catch (e) { console.warn('[people] simplify failed', name, e?.message || e); tiny = null; }
+
+  // Bounds, scale and clips.
   mesh.computeBoundingSphere(); const sphere = mesh.boundingSphere.clone(); sphere.radius *= 1.5;
   const box = new THREE.Box3().setFromObject(model, true), size = box.getSize(new THREE.Vector3());
-  const k = K.h / Math.max(size.y, 1e-3);
-  const walk = pickClip(clips, /walk/i);
+  const natural = Math.min(Math.max(size.y, C.g === 'f' ? 1.55 : 1.66), C.g === 'f' ? 1.76 : 1.9);
+  const k = natural / Math.max(size.y, 1e-3);
+  const clips = [...clipsBase[C.g]];
+  clips.push(...buildMotions(model, clips));
+  const walk = pickClip(clips, /^walk$/i);
   const walkSpeed = (walk && clipSpeed(model, walk) * k) || 1.3;
-  let far = null;
-  // Light distant version (12k triangles, colours baked into the vertices) shares the skeleton.
-  { try { const f = await load(name + '-far.glb'); f.scene.traverse((o) => { if (o.isSkinnedMesh && !far) far = o; }); far.material.envMapIntensity = 0.45; } catch { far = null; } }
-  templates[name] = {
-    name, model, clips, k, walkSpeed, far, sphere,
+  return {
+    name, model, clips, k, walkSpeed, sphere, h: natural, tiny,
     offset: new THREE.Vector3(-((box.min.x + box.max.x) / 2) * k, -box.min.y * k, -((box.min.z + box.max.z) / 2) * k),
-    mats: K.variants.map((v) => recoloured(mesh.material, v)),
-    farMats: far ? K.variants.map((v) => recoloured(far.material, v)) : null,
   };
 }
+function rank(m) {
+  const n = (m.material?.name || '') + ' ' + m.name;
+  return /body/i.test(n) ? 0 : /head/i.test(n) ? 1 : /opacity|hair|lash/i.test(n) ? 3 : 2;
+}
 
-export const peopleReady = Promise.all(NAMES.map((n) => loadKind(n).catch((e) => console.warn('[people] could not load', n, e?.message || e))))
-  .then(() => { loaded = true; const n = Object.keys(templates).length; console.info(`[people] ${n} rigged character models ready`); persons.forEach((p) => p._build()); });
+async function loadClips(g) {
+  const p = await load(`rocketbox-anims-${g === 'f' ? 'female' : 'male'}.glb`);
+  const out = p.animations.filter((c) => CLIPS.includes(c.name));
+  // Seated mocap replaces rig.js's generated seated poses (which turned the palms up on this skeleton).
+  for (const [role, src] of Object.entries(ALIAS)) { const c = p.animations.find((a) => a.name === src); if (c) { const k = c.clone(); k.name = role; out.push(k); } }
+  return out.map((c) => stripRootMotion(renameClip(c)));
+}
+
+const templates = {};
+let loaded = false;
+export const peopleReady = Promise.all([loadClips('m'), loadClips('f')])
+  .then(([m, f]) => Promise.all(NAMES.map((n) => buildTemplate(n, { m, f }).then((T) => { templates[n] = T; })
+    .catch((e) => console.warn('[people] could not load', n, e?.message || e)))))
+  .catch((e) => console.warn('[people] could not load the clip packs', e?.message || e))
+  .then(() => { loaded = true; console.info(`[people] ${Object.keys(templates).length} Rocketbox crowd characters ready`); persons.forEach((p) => p._build()); });
 
 // ---------------------------------------------------------------------------------------------
 const persons = [];
 let serial = 0;
 
-// Choose a model that suits the person's casting (gender expression, age, outfit style).
-function chooseKind(look, r) {
-  const fem = look.frame === 'f';
+// Choose a character that suits the casting (gender expression, age, outfit style). The Gulf-dress
+// characters are weighted up on purpose: Nexora draws a large Gulf delegation.
+function chooseKind(look, r, street) {
+  const g = look.frame === 'f' ? 'f' : 'm';
+  if (look.tie) return g === 'f' ? 'Business_Female_01' : 'Business_Male_01'; // the keynote speaker: a suit and tie
   const senior = /#(8f|a8|c9|e0|5d)/i.test(look.hair || '') || look.hairStyle === 'bald';
   const suit = !!look.jacket && look.pants === look.jacket;
-  const pool = fem
-    ? (suit ? ['business-woman', 'business-woman', 'woman'] : look.jacket ? ['woman', 'business-woman', 'woman-in-sweater'] : ['woman-in-sweater', 'woman', 'business-woman'])
-    : senior ? ['elderly-man', 'teacher', 'elderly-man'] : suit || look.jacket ? ['teacher', 'man', 'man'] : ['man', 'man', 'elderly-man'];
-  return pool[Math.floor(r() * pool.length)];
+  const pool = NAMES.filter((n) => CAST[n].g === g).map((n) => {
+    const t = CAST[n].tags; let w = CAST[n].w;
+    if (suit && /suit/.test(t)) w *= 1.6;
+    if (senior && /senior/.test(t)) w *= 2;
+    if (street && /casual/.test(t)) w *= 1.8;
+    return [n, w];
+  });
+  let x = r() * pool.reduce((s, [, w]) => s + w, 0);
+  for (const [n, w] of pool) if ((x -= w) <= 0) return n;
+  return pool[0][0];
 }
 
 class Person {
-  constructor(look = {}, { seed } = {}) {
+  constructor(look = {}, { seed, street = false } = {}) {
     let s = (seed ?? (++serial * 7919 + 17)) % 2147483646 + 1;
     this.r = () => (s = (s * 16807) % 2147483647) / 2147483647;
     this.look = look;
-    this.kind = chooseKind(look, this.r);
-    const K = KINDS[this.kind];
-    this.variant = Math.floor(this.r() * K.variants.length);
+    this.kind = chooseKind(look, this.r, street);
+    const C = CAST[this.kind];
     this.height = (look.height || 1) * (0.97 + this.r() * 0.06);
     this.build = 0.96 + this.r() * 0.08;
     this.root = new THREE.Group();
     this.root.name = 'person';
     this.root.userData.person = this; // lets the badge system (src/player/badge.js) read look.lanyard / role
-    // Distant / loading stand-in dressed like the model it stands in for.
-    this.low = createLowHumanoid({ ...K.low, ...K.variants[this.variant].low, height: this.height * K.h / 1.75, badge: true });
+    // Distant / loading stand-in dressed like the character it stands in for.
+    this.low = createLowHumanoid({ ...C.low, height: this.height * (C.g === 'f' ? 1.66 : 1.78) / 1.75, badge: true });
     this.root.add(this.low);
-    this.near = false; this.useFar = false; this.dist = 1e9; this.speed = 0;
+    this.near = false; this.dist = 1e9; this.speed = 0; this.skip = 0;
     this.isModel = true;
     persons.push(this);
     if (loaded) this._build();
   }
 
   _build() {
-    const T = templates[this.kind] || templates[NAMES.find((n) => templates[n])];
+    const T = templates[this.kind] || Object.values(templates).find((t) => CAST[t.name].g === CAST[this.kind].g) || Object.values(templates)[0];
     if (!T || this.model) return;
     const model = cloneSkinned(T.model);
-    let mesh = null; model.traverse((o) => { if (o.isSkinnedMesh && !mesh) mesh = o; });
-    mesh.material = T.mats[this.variant % T.mats.length];
+    const mesh = model.getObjectByName('crowd-body');
     mesh.boundingSphere = T.sphere.clone(); mesh.frustumCulled = true; mesh.castShadow = false; mesh.receiveShadow = true;
-    if (T.far) {
-      const f = new THREE.SkinnedMesh(T.far.geometry, T.farMats[this.variant % T.farMats.length]);
-      f.bind(mesh.skeleton, mesh.bindMatrix);
-      f.boundingSphere = T.sphere.clone(); f.receiveShadow = true; f.visible = false;
-      mesh.parent.add(f); this.farMesh = f;
-    }
+    this.fullGeo = mesh.geometry; this.tinyGeo = T.tiny || mesh.geometry;
     const holder = new THREE.Group();
     holder.add(model);
     holder.scale.set(T.k * this.height * this.build, T.k * this.height, T.k * this.height * this.build);
@@ -162,7 +228,7 @@ class Person {
     this.root.add(holder);
     this.holder = holder; this.model = model; this.mesh = mesh;
     this.drv = createDriver(model, T.clips, { walkSpeed: T.walkSpeed * this.height });
-    this.neck = model.getObjectByName('neck') || model.getObjectByName('Neck');
+    this.neck = model.getObjectByName('Neck');
     this.drv.update(2, 0, this.lastO || {});
   }
 
@@ -170,25 +236,36 @@ class Person {
   update(dt, speed = 0, o = {}) {
     this.lastO = o; this.speed = speed;
     if (!this.drv || !this.holder.visible) return;
+    // The lightest tier is 20 m+ away: animate it at a third of the rate (same motion, fewer updates).
+    if (this.tier === 'tiny') { this.dtAcc = (this.dtAcc || 0) + dt; if (++this.skip % 3) return; dt = this.dtAcc; }
+    this.dtAcc = 0;
     this.drv.update(dt, speed, o);
     if (o.lookYaw && this.neck) this.neck.rotateY(o.lookYaw * 0.5);
+    if (this.tier === 'near' || this.tier === 'far') talkMouth(this.mouth ||= {}, this.model, dt, !!o.talk); // lips move while talking (lipSync.js)
   }
 
-  _show(mode) { // 'near' | 'far' | 'low'
+  // 'near' (full mesh, may cast a shadow) | 'far' (full mesh) | 'tiny' (simplified, a third of the
+  // animation rate) | 'low' (stand-in). A simplified mid tier was tried: layered clothing pokes through.
+  _show(mode) {
     if (!this.holder) return;
+    if (this.tier === mode) return;
+    this.tier = mode;
     const model = mode !== 'low';
     this.holder.visible = model; this.low.visible = !model;
-    if (this.farMesh) { this.farMesh.visible = mode === 'far'; this.mesh.visible = mode !== 'far'; }
+    if (model) this.mesh.geometry = mode === 'tiny' ? this.tinyGeo : this.fullGeo;
     this.near = mode === 'near';
+    if (!this.near) this.mesh.castShadow = false;
   }
 }
 
 export function createPerson(look, opts) { return new Person(look, opts); }
 
 // ---------------------------------------------------------------------------------------------
-// Budget: the nearest on-screen people get the full model (with shadows close up), the next ring
-// the light mesh where one exists, everyone else the stand-in.
-const NEAR_MAX = 26, NEAR_DIST = 30, FAR_MAX = 90, FAR_DIST = 150, SHADOW_DIST = 16;
+// Budget: the nearest few on-screen people may cast shadows, the next ring keeps the full mesh, and
+// everyone beyond gets the simplified mesh at a third of the animation rate.
+// All are skinned and animated, so nobody slides along unanimated.
+// Distances are metres from the camera; HYST keeps people at the budget edge from flipping.
+const NEAR_MAX = 10, NEAR_DIST = 10, FAR_MAX = 28, FAR_DIST = 22, SHADOW_DIST = 7, SHADOW_MAX = 4, HYST = 1.5;
 // Ranking uses a widened view (people just off-screen keep their detail while the camera turns);
 // exact per-frame culling is left to the renderer via each clone's bounding sphere.
 const _frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Sphere(new THREE.Vector3(), 6);
@@ -213,20 +290,20 @@ export function updatePeople(camera) {
     if (!visibleInScene(p.root)) { p._show('low'); continue; }
     p.root.getWorldPosition(_p);
     p.dist = _p.distanceTo(camera.position);
-    // Hysteresis (no flip-flopping at the budget edge); people on the move get priority, since a
-    // static stand-in gliding along would look like it floats.
-    p.rank = p.dist - (p.near ? 4 : 0) - (p.speed > 0.2 ? 12 : 0);
+    p.rank = p.dist - (p.tier === 'near' ? HYST : 0);
     _s.center.copy(_p).y += 0.9;
-    if (!_frustum.intersectsSphere(_s)) { if (p.dist > 12) p._show('low'); continue; }
+    // Off screen (beyond arm's reach): the unanimated stand-in, which costs nothing while culled. The
+    // ranking frustum is widened (6 m spheres), so people get their model back before they appear.
+    if (!_frustum.intersectsSphere(_s)) { if (p.dist > 6) p._show('low'); continue; }
     cand.push(p);
   }
   cand.sort((a, b) => a.rank - b.rank);
-  let near = 0, far = 0;
+  let near = 0, far = 0, shadows = 0;
   for (const p of cand) {
-    if (near < NEAR_MAX && p.rank < NEAR_DIST) { near++; p._show('near'); p.mesh.castShadow = p.dist < SHADOW_DIST; }
-    else if (p.farMesh && far < FAR_MAX && p.dist < FAR_DIST) { far++; p._show('far'); }
-    else p._show('low');
+    if (near < NEAR_MAX && p.rank < NEAR_DIST) { near++; p._show('near'); p.mesh.castShadow = shadows < SHADOW_MAX && p.dist < SHADOW_DIST && !!++shadows; }
+    else if (far < FAR_MAX && p.dist - (p.tier === 'far' ? HYST : 0) < FAR_DIST) { far++; p._show('far'); }
+    else p._show('tiny');
   }
 }
 
-export const peopleStats = () => ({ total: persons.length, near: persons.filter((p) => p.near).length, far: persons.filter((p) => p.holder?.visible && !p.near).length });
+export const peopleStats = () => { const c = { total: persons.length, near: 0, far: 0, tiny: 0, low: 0 }; for (const p of persons) if (p.tier) c[p.tier]++; return c; };

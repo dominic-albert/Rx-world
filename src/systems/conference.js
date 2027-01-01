@@ -1,4 +1,5 @@
 // Conference theatre entry + seated view.
+//  • Any empty seat you look at inside the theatre is highlighted; E sits you in it.
 //  • The theatre's glass doors stay shut until the visitor scans their badge at the stand
 //    outside (he turns to the reader and holds his badge to it, a beep, the doors slide open).
 //  • Walking in for the first time after scanning: the audience applauds — the session is live.
@@ -13,6 +14,7 @@ export function setupConference(game) {
 
   // Badge scan stand → open the doors.
   game.interaction.items.push(th.scan);
+  game.interaction.suppressNear = (p) => th.inside(p);
   game.interaction.onTheatreScan = () => {
     if (th.doorsOpen) return;
     const p = player.pos, r = th.scan.reader;
@@ -26,6 +28,14 @@ export function setupConference(game) {
     }, Math.min(1800, t * 1000 * 0.6));
   };
   th.onEnter = () => playApplause(game.audio);
+  // Applause breaks in the keynote programme (the audience claps along on screen).
+  th.onApplause = (secs) => playApplause(game.audio, { duration: Math.max(2.5, secs), people: 110, level: 0.5 });
+
+  // A short dip to black hides the jump into (and out of) a seat.
+  const fade = document.createElement('div');
+  fade.style.cssText = 'position:fixed;inset:0;background:#05070c;opacity:0;pointer-events:none;z-index:40;transition:opacity .45s ease';
+  document.body.appendChild(fade);
+  const dip = () => { fade.style.transition = 'none'; fade.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { fade.style.transition = 'opacity .45s ease'; fade.style.opacity = '0'; })); };
 
   // Eye position of the current avatar (rigged model: face-front bone; stand-in: fixed height).
   let cachedFor = null, head = null, face = null;
@@ -54,13 +64,16 @@ export function setupConference(game) {
   store.subscribe((s) => {
     if (s.seated === wasSeated) return;
     wasSeated = s.seated;
+    dip();
     if (s.seated) {
       prevFP = rig.firstPerson; prevPitch = rig.pitch;
       rig.setFirstPerson(true);
-      rig.yaw = 0; rig.pitch = 0.04; rig.snap();
+      const p = player.pos; rig.yaw = Math.atan2(p.x, 29 + p.z); rig.pitch = 0.04; rig.snap(); // face the LED wall (x 0, z −29)
       toast('Look around with the mouse · V switches view · E to leave', 'info', 4200);
     } else {
       rig.setFirstPerson(prevFP);
+      // Camera goes behind him as he faces the way out, so the exit is ahead on screen.
+      const f = rig.facing?.(); if (Number.isFinite(f)) rig.yaw = f + Math.PI;
       rig.pitch = prevPitch; rig.snap();
     }
   });

@@ -11,7 +11,11 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Finger curl tuning (axis in the finger bone's local frame); 0 disables.
 let CURL = 0; let ARM_SWING_WALK = 0.32, ARM_SWING_RUN = 0.62;
 export const setArmSwing = (w, r) => { ARM_SWING_WALK = w; if (r !== undefined) ARM_SWING_RUN = r; }; let SEAT_THIGH = 0.1, LAP_PRONATE = -1.25;
-export const setSeatThigh = (v) => { SEAT_THIGH = v; }; let WALK_OUT = 0.34; let TYPE_TWIST = -0.9, TYPE_PRONATE = -1.25;
+export const setSeatThigh = (v) => { SEAT_THIGH = v; }; let WALK_OUT = 0.34; // Applause (seated or standing): upper-arm and forearm aims, palm turn, and hand spread at the open
+// point of each clap. Tunable while testing via setClap().
+let CLAP = { gap: 0.035, fwd: 0.3, drop: 0.28, pole: [0.6, -1, -0.3], roll: -0.8, rollFingers: -1.57, rollMeasured: -2.2, wristMeasured: 0.2, wrist: 0.45, open: 0.11 };
+export const setClap = (o) => { CLAP = { ...CLAP, ...o }; };
+let TYPE_TWIST = -0.9, TYPE_PRONATE = -1.25;
 export const setTypeTwist = (v, p) => { TYPE_TWIST = v; if (p !== undefined) TYPE_PRONATE = p; };
 export const setWalkArmOut = (v) => { WALK_OUT = v; }; const CURL_AXIS = new THREE.Vector3(0, 0, 1);
 export const setFingerCurl = (k, axis) => { CURL = k; if (axis) CURL_AXIS.copy(axis); };
@@ -84,7 +88,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 /**
  * Build the extra motions a locomotion-only rig needs, and make its walk/run arms hang naturally.
- * Returns clips: idle, sit, type, talk, listen, clasp, wave, scan (each only where missing).
+ * Returns clips: idle, sit, type, talk, listen, clasp, clap, wave, scan (each only where missing).
  * The model must be in its rest pose and face +Z (its left = +X).
  */
 export function buildMotions(model, clips) {
@@ -234,6 +238,55 @@ export function buildMotions(model, clips) {
     reset();
     for (const sd of [L, R]) { aim(sd.arm, sd.fore, V(sd.k * 0.06, -1, 0.22)); aim(sd.fore, sd.hand, V(-sd.k * 0.55, -0.45, 1)); palmsIn(sd, 0.8); curl(sd, 0.5); }
   }));
+  // Applause: both hands meet in front of the chest, 7 claps in 2 s (3.5 per second). Arms only, so it
+  // layers over 'sit' (or idle) and the legs and pelvis keep the base pose. Sampled at 30 fps so each
+  // clap keeps its shape (hands meet sharply, open more slowly).
+  reset();
+  const unit = (head.getWorldPosition(new THREE.Vector3()).y - L.foot.getWorldPosition(new THREE.Vector3()).y) / 1.55; // model units per metre
+  // Palm direction in each hand bone's own frame, taken from the rest pose (palms toward the thighs:
+  // the inward direction, perpendicular to the forearm).
+  const palmLocal = new Map();
+  const measured = new Set();
+  for (const sd of [L, R]) {
+    const wp = (o) => o.getWorldPosition(new THREE.Vector3()), fb = (re) => sd.fingers.find((f) => re.test(f.name));
+    const I = fb(/Index1$/i), P = fb(/Pinky1$/i) || fb(/Ring1$/i), Mi = fb(/Middle1$/i);
+    let n;
+    if (I && P && Mi) { // measured from the knuckles: (pinky → index) × (wrist → middle), signed per hand
+      n = wp(I).sub(wp(P)).cross(wp(Mi).sub(wp(sd.hand))).multiplyScalar(-sd.k).normalize(); measured.add(sd);
+    } else {
+      const ax = wp(sd.hand).sub(wp(sd.fore)).normalize();
+      n = V(-sd.k, 0, 0); n.sub(ax.clone().multiplyScalar(n.dot(ax))).normalize();
+    }
+    palmLocal.set(sd, n.applyQuaternion(sd.hand.getWorldQuaternion(new THREE.Quaternion()).invert()));
+  }
+  out.push(poseClip('clap', arms, 2, (t, u) => {
+    reset();
+    const ph = (u * 7) % 1, open = ph < 0.25 ? ph / 0.25 : 1 - smooth(0.45, 1, ph); // 0 = hands together
+    for (const sd of [L, R]) {
+      const o = CLAP.open * open;
+      // Wrist target in front of the sternum (neck − drop), just on this hand's side of the midline.
+      const c = (neck || chest).getWorldPosition(new THREE.Vector3());
+      const W = V(c.x + sd.k * (CLAP.gap + o) * unit, c.y - CLAP.drop * unit, c.z + CLAP.fwd * unit);
+      // Two-bone IK: elbow from shoulder, target and bone lengths, bending down / out / back.
+      const S = sd.arm.getWorldPosition(new THREE.Vector3()), E0 = sd.fore.getWorldPosition(new THREE.Vector3()), H0 = sd.hand.getWorldPosition(new THREE.Vector3());
+      const a = S.distanceTo(E0), b = E0.distanceTo(H0), toW = W.clone().sub(S), d = Math.min(toW.length(), (a + b) * 0.995);
+      const dir = toW.normalize(), cosA = THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
+      const pole = V(sd.k * CLAP.pole[0], CLAP.pole[1], CLAP.pole[2]); const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+      const E = S.clone().addScaledVector(dir, a * cosA).addScaledVector(perp, a * Math.sqrt(1 - cosA * cosA));
+      aim(sd.arm, sd.fore, E.clone().sub(S));
+      aim(sd.fore, sd.hand, W.clone().sub(sd.fore.getWorldPosition(new THREE.Vector3())));
+      rot(sd.hand, Y, -sd.k * (measured.has(sd) ? CLAP.wristMeasured : CLAP.wrist));       // angle the hand forward at the wrist so the fingers don't cross
+      { // roll the forearm about its own axis until the palm faces the midline (the wrist stays put)
+        const ax = sd.hand.getWorldPosition(new THREE.Vector3()).sub(sd.fore.getWorldPosition(new THREE.Vector3())).normalize();
+        const flat = (v) => v.sub(ax.clone().multiplyScalar(v.dot(ax))).normalize();
+        const cur = flat(palmLocal.get(sd).clone().applyQuaternion(sd.hand.getWorldQuaternion(new THREE.Quaternion())));
+        const want = flat(V(-sd.k, 0, 0));
+        const ang = Math.atan2(cur.clone().cross(want).dot(ax), cur.dot(want));
+        rot(sd.fore, ax, ang + sd.k * (measured.has(sd) ? CLAP.rollMeasured : sd.fingers.length ? CLAP.rollFingers : CLAP.roll)); // the guessed rest-palm frame differs between rigs
+      }
+      curl(sd, 0.1);
+    }
+  }, 30));
   // Friendly wave with the right hand.
   out.push(poseClip('wave', armChain(R), 1.2, (t, u) => {
     reset(); aim(R.arm, R.fore, V(-0.75, 0.25, 0.25)); aim(R.fore, R.hand, V(-0.2 + Math.sin(u * Math.PI * 2 * 2) * 0.35, 1, 0.15));
@@ -274,7 +327,7 @@ export function createDriver(model, clips, { walkSpeed = 1.4, runSpeed = 4.6 } =
   const clip = {
     idle: pickClip(clips, /^idle$/i) || pickClip(clips, /idle|breath|stand/i), walk: pickClip(clips, /^walk$/i) || pickClip(clips, /walk/i),
     run: pickClip(clips, /^run$/i) || pickClip(clips, /run|jog/i), sit: pickClip(clips, /^sit$/i), type: pickClip(clips, /^type$/i),
-    talk: pickClip(clips, /^talk$/i), listen: pickClip(clips, /^listen$/i), clasp: pickClip(clips, /^clasp$/i), wave: pickClip(clips, /^wave$/i), scan: pickClip(clips, /^scan$/i),
+    talk: pickClip(clips, /^talk$/i), listen: pickClip(clips, /^listen$/i), clasp: pickClip(clips, /^clasp$/i), clap: pickClip(clips, /^clap$/i), wave: pickClip(clips, /^wave$/i), scan: pickClip(clips, /^scan$/i),
   };
   const act = {}, w = {};
   for (const [name, c] of Object.entries(clip)) {
@@ -290,7 +343,7 @@ export function createDriver(model, clips, { walkSpeed = 1.4, runSpeed = 4.6 } =
     update(dt, speed = 0, o = {}) {
       const t = {};
       const pose = o.pose === 'sit' && act.sit ? (o.typing && act.type ? 'type' : 'sit') : null;
-      if (pose) t[pose] = 1;
+      if (pose) { t[pose] = 1; if (o.act === 'clap' && pose === 'sit') t.clap = 8; } // applause over the seated pose
       else {
         const run = act.run ? THREE.MathUtils.clamp((speed - 2.8) / 2.0, 0, 1) : 0;
         const move = act.walk ? THREE.MathUtils.clamp(speed / 0.9, 0, 1) : 0;
@@ -300,6 +353,7 @@ export function createDriver(model, clips, { walkSpeed = 1.4, runSpeed = 4.6 } =
         if (o.talk) t.talk = 2.5 * still; else if (o.listen) t.listen = 3 * still;
         if (o.act === 'clasp' && !o.talk) t.clasp = 4 * still;
         if (o.wave) t.wave = 8 * o.wave * still;
+        if (o.act === 'clap') t.clap = 8 * still;
       }
       const a = 1 - Math.exp(-dt * 6);
       for (const k in act) { if (k === 'scan') continue; w[k] += ((t[k] || 0) - w[k]) * a; act[k].setEffectiveWeight(w[k]); }

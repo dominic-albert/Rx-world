@@ -18,3 +18,6 @@ Modifications: triangle count reduced (~45k each, meshoptimizer) and textures
 downsized (1024 colour / 512 normal & roughness) for real-time crowds.
 The *-far.glb files are distant versions of the same models (~12k triangles,
 colour baked from the texture into the vertices, no textures).
+
+The *-tiny.idx files are index buffers (Uint16) for the lightest distant version: the *-far.glb
+meshes simplified to ~1.5k triangles with meshoptimizer, reusing the far mesh vertices.

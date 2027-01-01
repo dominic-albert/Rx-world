@@ -1,0 +1,166 @@
+{
+  "_about": "The manager's brief (Workplace scene). Source for tools/voice/generate.py, which writes assets/audio/brief/ (one MP3 per line + brief.json for subtitles, lip sync, nods and gestures). Each phrase: [text spoken, speed, pause after in ms]. Punctuation shapes the delivery: commas and ellipses breathe, full stops fall, question marks lift.",
+  "voices": {
+    "boss": {
+      "voice": "af_heart",
+      "lang": "en-us",
+      "name": "Sara",
+      "role": "Head of Retail Operations"
+    },
+    "me": {
+      "voice": "am_michael",
+      "lang": "en-us",
+      "name": "You"
+    }
+  },
+  "lines": [
+    {
+      "id": "open",
+      "shot": "wide",
+      "who": null,
+      "text": "",
+      "place": "Brightwater Retail Group · Head office",
+      "time": "Wednesday 14 October · 09:10",
+      "hold": 3400
+    },
+    {
+      "id": "b1",
+      "shot": "over",
+      "who": "boss",
+      "text": "Thanks for making time. I'll keep it short — our customers aren't happy.",
+      "say": [
+        [
+          "Thanks for making time.",
+          0.96,
+          340
+        ],
+        [
+          "I'll keep it short...",
+          1.02,
+          220
+        ],
+        [
+          "our customers aren't happy.",
+          0.88,
+          0
+        ]
+      ],
+      "mood": "concerned"
+    },
+    {
+      "id": "b2",
+      "shot": "screen",
+      "who": "boss",
+      "text": "Complaints about our plastic packaging have tripled this year. And six in ten shoppers say they would switch to a greener brand.",
+      "say": [
+        [
+          "Complaints about our plastic packaging have tripled, this year.",
+          0.93,
+          520
+        ],
+        [
+          "And six in ten shoppers say they'd switch... to a greener brand.",
+          0.95,
+          0
+        ]
+      ],
+      "mood": "concerned"
+    },
+    {
+      "id": "b3",
+      "shot": "boss",
+      "who": "boss",
+      "text": "I need packaging that is eco-friendly, works on our current packing lines, and doesn’t cost a fortune. I want to see samples before we buy.",
+      "say": [
+        [
+          "So. I need packaging that's eco-friendly,",
+          0.95,
+          160
+        ],
+        [
+          "works on our current packing lines,",
+          1.0,
+          160
+        ],
+        [
+          "and doesn't cost a fortune.",
+          0.94,
+          560
+        ],
+        [
+          "And I want to see samples, before we buy.",
+          0.92,
+          0
+        ]
+      ],
+      "mood": "neutral"
+    },
+    {
+      "id": "m1",
+      "shot": "me",
+      "who": "me",
+      "text": "Leave it with me. I'll find the right suppliers.",
+      "say": [
+        [
+          "Leave it with me.",
+          0.95,
+          280
+        ],
+        [
+          "I'll find the right suppliers.",
+          1.0,
+          0
+        ]
+      ],
+      "mood": "warm"
+    },
+    {
+      "id": "m2",
+      "shot": "laptop",
+      "who": "me",
+      "text": "Nexora Expo 2026 is on 20–22 October 2026. Sustainable packaging suppliers will be there with samples.",
+      "say": [
+        [
+          "Okay...",
+          0.9,
+          320
+        ],
+        [
+          "Nexora Expo.",
+          0.95,
+          200
+        ],
+        [
+          "The twentieth to the twenty-second of October.",
+          1.0,
+          340
+        ],
+        [
+          "Sustainable packaging suppliers will be there, with samples.",
+          0.97,
+          0
+        ]
+      ],
+      "mood": "thinking"
+    },
+    {
+      "id": "b4",
+      "shot": "boss",
+      "who": "boss",
+      "text": "Perfect. Register today, and bring me back a shortlist.",
+      "say": [
+        [
+          "Perfect!",
+          0.95,
+          300
+        ],
+        [
+          "Register today, and bring me back a shortlist.",
+          0.97,
+          0
+        ]
+      ],
+      "mood": "warm"
+    }
+  ]
+}

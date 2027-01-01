@@ -1,10 +1,21 @@
 // Fictional exhibitors and sample event content for the prototype.
 // pos = booth centre on the hall floor (x, z); size = [width along aisle, depth].
 
+// The show itself (fictional). "RX World Expo" is only the game's title; the registration site,
+// signage and badges all carry the show's own name.
+export const GAME_TITLE = 'RX World Expo';
 export const EVENT = {
-  name: 'RX World Expo 2026',
+  name: 'Nexora Expo 2026',
+  short: 'NEXORA',
+  full: 'Nexora Expo — Retail, Technology & Innovation 2026',
+  tagline: 'Retail, Technology & Innovation',
   hall: 'Innovation Hall A',
-  dates: '20–22 October 2026',
+  venue: 'Harbourside Exhibition Centre',
+  address: '1 Harbourside Way, Dockside Quarter',
+  dates: '3 days · 20–22 October 2026',
+  days: [['Tuesday, 20th Oct 2026', '10:00 - 18:00'], ['Wednesday, 21st Oct 2026', '10:00 - 18:00'], ['Thursday, 22nd Oct 2026', '10:00 - 16:00']],
+  site: 'www.nexoraexpo.example',
+  regSite: 'register.nexoraexpo.example',
   visitor: { name: 'Guest Visitor', company: 'Sample Registration', badge: 'VIS-204871' },
 };
 
@@ -90,12 +101,26 @@ export const boothFromPayload = (text) => {
 export const SESSION = {
   id: 'keynote', time: '14:00', type: 'Keynote', mins: 25,
   title: 'The Connected Trade Show — data, discovery & digital journeys',
-  speaker: 'Event Director, RX World Expo (sample speaker)',
+  speaker: 'Event Director, Nexora Expo (sample speaker)',
   slides: [
-    { title: 'The Connected Trade Show', points: ['Data, discovery & digital journeys', 'RX World Expo 2026 · Innovation Hall A'] },
+    { title: 'The Connected Trade Show', points: ['Data, discovery & digital journeys', 'Nexora Expo 2026 · Innovation Hall A'] },
     { title: 'Visitors arrive with a plan', points: ['Registered before the show', 'Signed in to RX Now with their badge', 'Recommendations from their interests'] },
     { title: 'Discovery on the show floor', points: ['Guided routes to exhibitors', 'Collect brochures with Colleqt', 'Everything saved in RX Now'] },
     { title: 'After the show', points: ['Follow up on what you collected', 'Share with your team', 'Thank you!'] },
   ],
 };
-export const SESSION_SECONDS = 20; // simulated attendance length for the prototype
+// Sample transcript for the RX Now "transcript & slides" feature: [mm:ss, speaker, text].
+export const TRANSCRIPT = [
+  ['00:04', 'host', 'Good afternoon, everyone, and welcome to the Innovation Hall keynote.'],
+  ['00:21', 'speaker', 'Thank you. Today I want to talk about the connected trade show — how data, discovery and digital journeys change what a day at an event feels like.'],
+  ['01:10', 'audience', '[applause]'],
+  ['01:16', 'speaker', 'It starts before anyone arrives. Visitors register ahead of the show, and their e-badge goes straight into the RX Now app.'],
+  ['02:05', 'speaker', 'So when they walk through the doors, the kiosk prints their badge from the app in seconds, and the gate knows who they are.'],
+  ['03:12', 'speaker', 'Recommendations come from the interests they told us about, so the first booth they visit is one they actually came for.'],
+  ['04:40', 'speaker', 'On the show floor, guided routes take them to exhibitors, and Colleqt lets them scan a QR code to collect brochures instead of carrying paper.'],
+  ['06:02', 'speaker', 'Everything they collect, every session they attend — like this one — is saved in RX Now.'],
+  ['07:30', 'speaker', 'And after the show, that is where the value is: follow up on what you collected, and share it with your team.'],
+  ['08:15', 'speaker', 'That is the connected trade show. Thank you!'],
+  ['08:22', 'audience', '[applause]'],
+];
+export const SESSION_SECONDS = 12;

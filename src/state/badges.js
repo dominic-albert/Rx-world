@@ -15,8 +15,8 @@ export function downloadBadge(reg) {
   x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#0b1f3a'; x.fillRect(0, 0, W, 210);
   x.fillStyle = '#ff3d6e'; x.fillRect(0, 210, W, 14);
-  x.fillStyle = '#ff3d6e'; x.font = `800 64px ${F}`; x.fillText('RX', 48, 110);
-  x.fillStyle = '#ffffff'; x.font = `300 44px ${F}`; x.fillText('WORLD EXPO 2026', 150, 108);
+  x.fillStyle = '#ff3d6e'; x.font = `800 60px ${F}`; x.fillText('NEXORA', 48, 110);
+  x.fillStyle = '#ffffff'; x.font = `300 44px ${F}`; x.fillText('EXPO 2026', 302, 108);
   x.font = `400 24px ${F}`; x.fillStyle = '#c9d6ea'; x.fillText(`${EVENT.hall} · ${EVENT.dates}`, 48, 160);
   x.fillStyle = '#0b1f3a'; x.font = `800 26px ${F}`;
   x.fillRect(48, 270, 170, 48); x.fillStyle = '#fff'; x.fillText('VISITOR', 70, 303);

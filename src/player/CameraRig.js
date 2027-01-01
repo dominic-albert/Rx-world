@@ -8,6 +8,8 @@ import { insideHall } from '../world/Town.js';
 
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
+const VIEWS = { follow: [0.3, 5.2], aerial: [0.85, 10] };   // [pitch, distance]
+
 export class CameraRig {
   constructor(camera, dom, world) {
     this.camera = camera; this.dom = dom; this.world = world;
@@ -59,26 +61,49 @@ export class CameraRig {
   setFirstPerson(on) {
     this.firstPerson = on;
     this.pitch = on ? THREE.MathUtils.clamp(this.pitch, -0.9, 0.9) : THREE.MathUtils.clamp(this.pitch, this.minPitch, this.maxPitch);
-    this.onViewChange?.(on);
+    this.onViewChange?.(this.viewName());
+  }
+  thirdPreset() { return VIEWS[this.thirdView || 'follow']; }
+  viewName() { return this.firstPerson ? 'first' : (this.thirdView || 'follow'); }
+
+  // Camera presets. follow = the default over-the-shoulder view; aerial = the original higher,
+  // further-back angle; first = through his eyes, looking the way he faces.
+  setView(v) {
+    if (v === 'first') {
+      if (!this.firstPerson && this.facing) { const f = this.facing(); if (f != null) this.yaw = f + Math.PI; this.pitch = 0.05; }
+      return this.setFirstPerson(true);
+    }
+    this.thirdView = v === 'aerial' ? 'aerial' : 'follow';
+    const [p, d] = VIEWS[this.thirdView];
+    this.firstPerson = false;
+    this.pitch = p; this.dist = d;
+    this.onViewChange?.(this.viewName());
   }
 
-  // Switch views; entering first person looks the way the character faces ("his perspective").
-  toggleView() {
-    const on = !this.firstPerson;
-    if (on && this.facing) { const f = this.facing(); if (f != null) this.yaw = f + Math.PI; this.pitch = 0.05; }
-    this.setFirstPerson(on);
-  }
+  // V: switch between first person and the follow camera.
+  toggleView() { this.setView(this.firstPerson ? 'follow' : 'first'); }
 
   // Turn the view by a fixed step (on-screen rotate buttons).
-  turn(step) { this.yaw += step; }
+  turn(step) { this.yaw += step; this.lookIdle = 0; }
 
   rotate(dx, dy) {
     // Ignore the occasional huge spike some browsers report when pointer lock engages.
     if (Math.abs(dx) > 300 || Math.abs(dy) > 300) return;
+    this.lookIdle = 0;   // the visitor is looking around: hold the view until the mouse rests
     const k = this.sensitivity;
     this.yaw -= dx * 0.0032 * k;
     const [lo, hi] = this.firstPerson ? [-0.9, 0.9] : [this.minPitch, this.maxPitch];
     this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0026 * k * (this.invertY ? -1 : 1), lo, hi);
+  }
+
+  // A/D turning: while he walks or turns with W/A/S/D (and the mouse has been still for a moment)
+  // the view eases round behind him; it keeps settling briefly after he stops. Mouse look wins.
+  autoAlign(dt, heading, active, hold = false) {
+    this.lookIdle = (this.lookIdle ?? 9) + dt;
+    this.moveT = hold ? 9 : active ? 0 : (this.moveT ?? 9) + dt;
+    if (this.moveT > 2 || this.lookIdle < 1.2 || this.mode === 'intro' || this.mode === 'transition') return;
+    const rate = this.firstPerson ? 6 : 2.4;
+    this.yaw += angleDiff(heading + Math.PI, this.yaw) * (1 - Math.exp(-dt * rate));
   }
 
   // Jump the smoothed view straight to the target (after teleports / cut scenes).

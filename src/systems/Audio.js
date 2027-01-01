@@ -32,6 +32,10 @@ export class AudioFX {
     if (!AC) return;
     const ctx = this.ctx = new AC();
     this.master = ctx.createGain(); this.master.gain.value = this.volume; this.master.connect(ctx.destination);
+    // Two buses under the master so the settings can silence sound effects / ambience and the
+    // background music on their own. Everything non-musical goes through `sfx`.
+    this.sfx = ctx.createGain(); this.sfx.gain.value = this.soundOn === false ? 0 : 1; this.sfx.connect(this.master);
+    this.musicOut = ctx.createGain(); this.musicOut.gain.value = this.musicOn === false ? 0 : 1; this.musicOut.connect(this.master);
     this.buffers = { white: noiseBuffer(ctx, 2, 'white'), pink: noiseBuffer(ctx, 4, 'pink'), brown: noiseBuffer(ctx, 4, 'brown') };
     // Persistent layers whose gains are faded between scenes.
     this.layers.wind = this.loop('pink', 'lowpass', 600, 0.6);
@@ -48,11 +52,34 @@ export class AudioFX {
     if (this.scene) this.setScene(this.scene, true);
   }
 
+  // --- dialogue -------------------------------------------------------------------------------
+  // Voice lines are files (MP3): decoded once, played on a bus under the sound-effects switch.
+  async loadVoice(url) {
+    this.voices ||= new Map();
+    if (!this.voices.has(url)) this.voices.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.arrayBuffer(); }));
+    const data = await this.voices.get(url);
+    if (!this.ctx) return null;
+    this.decoded ||= new Map();
+    if (!this.decoded.has(url)) this.decoded.set(url, this.ctx.decodeAudioData(data.slice(0)));
+    return this.decoded.get(url);
+  }
+
+  /** Plays a decoded line; returns { time() (s since start), stop() } and calls onEnd when done. */
+  playVoice(buffer, onEnd) {
+    const ctx = this.ctx;
+    if (!this.voiceBus) { this.voiceBus = ctx.createGain(); this.voiceBus.gain.value = 1.15; this.voiceBus.connect(this.sfx); }
+    const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(this.voiceBus);
+    const t0 = ctx.currentTime + 0.03; let stopped = false;
+    src.onended = () => { if (!stopped) onEnd?.(); };
+    src.start(t0);
+    return { time: () => Math.max(0, ctx.currentTime - t0), stop: () => { stopped = true; try { src.stop(); } catch {} } };
+  }
+
   loop(kind, type, freq, q) {
     const src = this.ctx.createBufferSource(); src.buffer = this.buffers[kind]; src.loop = true;
     const filter = this.ctx.createBiquadFilter(); filter.type = type; filter.frequency.value = freq; filter.Q.value = q;
     const gain = this.ctx.createGain(); gain.gain.value = 0;
-    src.connect(filter).connect(gain).connect(this.master); src.start();
+    src.connect(filter).connect(gain).connect(this.sfx); src.start();
     return { src, filter, gain };
   }
 
@@ -63,6 +90,12 @@ export class AudioFX {
   }
 
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
+
+  // Settings switches. Both stay off across scene changes; the audio graph keeps running so
+  // turning one back on is instant.
+  _switch(node, on) { if (node) node.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.04); }
+  setSoundOn(on) { this.soundOn = on; this._switch(this.sfx, on); }
+  setMusicOn(on) { this.musicOn = on; this._switch(this.musicOut, on); }
 
   // 'city' (flythrough), 'street' (walking in town), 'office', 'hall' or 'silent'
   setScene(name, instant) {
@@ -88,7 +121,7 @@ export class AudioFX {
     const src = ctx.createBufferSource(); src.buffer = this.buffers.white;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ctx.createGain(); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(gain, now + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    src.connect(f).connect(g).connect(this.master); src.start(now, Math.random()); src.stop(now + dur + 0.05);
+    src.connect(f).connect(g).connect(this.sfx); src.start(now, Math.random()); src.stop(now + dur + 0.05);
   }
 
   tone(freq, dur = 0.12, gain = 0.08, when = 0, type = 'sine') {
@@ -97,7 +130,7 @@ export class AudioFX {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.value = freq;
     g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g).connect(this.master); o.start(t0); o.stop(t0 + dur + 0.05);
+    o.connect(g).connect(this.sfx); o.start(t0); o.stop(t0 + dur + 0.05);
   }
 
   step(speed = 2) { this.burst({ freq: 700 + Math.random() * 300 + speed * 40, dur: 0.06, gain: 0.05 + Math.min(speed, 5) * 0.012 }); }
@@ -118,7 +151,7 @@ export class AudioFX {
     this.music = ctx.createGain(); this.music.gain.value = 0;
     // Make-up gain: the voices are mixed very softly, so lift the whole bus to a clearly audible
     // (still gentle) level above the street / crowd ambience.
-    const makeup = ctx.createGain(); makeup.gain.value = 5; this.music.connect(makeup).connect(this.master);
+    const makeup = ctx.createGain(); makeup.gain.value = 5; this.music.connect(makeup).connect(this.musicOut);
     const len = Math.floor(ctx.sampleRate * 3.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
     const verb = ctx.createConvolver(); verb.buffer = ir;

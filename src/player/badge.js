@@ -26,8 +26,8 @@ function cardTexture(role) {
   const g = c.getContext('2d');
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 360);
   g.fillStyle = color; g.fillRect(0, 0, 256, 92);
-  g.fillStyle = '#fff'; g.font = '800 34px Nunito, Arial, sans-serif'; g.fillText('RX', 20, 52);
-  g.font = '700 19px Nunito, Arial, sans-serif'; g.fillText('WORLD EXPO 2026', 72, 50);
+  g.fillStyle = '#fff'; g.font = '800 30px Nunito, Arial, sans-serif'; g.fillText('NEXORA', 20, 50);
+  g.font = '700 17px Nunito, Arial, sans-serif'; g.fillText('EXPO 2026', 156, 49);
   g.font = '600 14px Nunito, Arial, sans-serif'; g.globalAlpha = 0.9; g.fillText('Innovation Hall A · 20–22 Oct', 20, 76); g.globalAlpha = 1;
   g.fillStyle = '#0b1f3a'; g.fillRect(20, 112, 150, 16); g.fillStyle = '#9aa6b8'; g.fillRect(20, 138, 110, 11);
   // QR-style code
@@ -157,7 +157,8 @@ export function startBadges(game) {
     // The player only wears a badge once it has been printed at the lobby kiosk.
     const st = store.get(), j = st.journey;
     const noBadge = ['title', 'intro'].includes(st.phase) || !(j.badgeCollected || j.entered);
-    for (const b of badges) b.group.visible = !(b.home && noBadge);
+    const donning = st.badgeDonning === true;   // still in his hand: not on the chest yet
+    for (const b of badges) b.group.visible = !b.group.userData.off && !(b.home && (noBadge || donning));
   };
   setInterval(scan, 1500); scan();
   setInterval(work, 250);

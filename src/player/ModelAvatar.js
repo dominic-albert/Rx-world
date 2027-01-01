@@ -9,12 +9,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { stripRootMotion, buildMotions, clipSpeed, pickClip, createDriver } from './rig.js';
+import { rocketboxLoader, toMixamo, prepMaterials } from './rocketbox.js';
 
 const BASE = 'assets/character/';
 const at = (f) => (/^(https?:)?\/\//.test(f) || f.startsWith('/') ? f : BASE + f);
 
 function loadFile(url) {
-  const loader = /\.fbx$/i.test(url) ? new FBXLoader() : new GLTFLoader();
+  const loader = /\.fbx$/i.test(url) ? new FBXLoader() : rocketboxLoader();   // GLTFLoader + meshopt decoder
   return new Promise((resolve, reject) => loader.load(url, (res) => {
     resolve(res.scene ? { scene: res.scene, animations: res.animations || [] } : { scene: res, animations: res.animations || [] });
   }, undefined, reject));
@@ -44,9 +45,24 @@ async function loadTemplate() {
   const clips = [...main.animations];
   for (const [role, file] of Object.entries(cfg.animations || {})) {
     if (!file) continue;
-    try { const a = await loadFile(at(file)); a.animations.forEach((c, i) => { c.name = i === 0 ? role : `${role}-${i}`; clips.push(c); }); }
+    try {
+      const a = await loadFile(at(file));
+      // "clips": [names] picks named clips from a multi-clip pack (keeping their names); otherwise
+      // a file's first clip takes the role's name
+      // ("alias": {role: clipName} renames a pack clip, e.g. a mocap seated clip used as "sit")
+      if (cfg.clips) {
+        const al = cfg.alias || {}, want = [...cfg.clips, ...Object.values(al)];
+        a.animations.filter((c) => want.includes(c.name)).forEach((c) => {
+          for (const [r, n] of Object.entries(al)) if (n === c.name) clips.push(Object.assign(c.clone(), { name: r }));
+          if (cfg.clips.includes(c.name)) clips.push(c);
+        });
+      }
+      else a.animations.forEach((c, i) => { c.name = i === 0 ? role : `${role}-${i}`; clips.push(c); });
+    }
     catch (e) { console.warn(`[character] could not load "${role}" animation ${file}:`, e.message || e); }
   }
+  // Rocketbox characters: Mixamo bone names for rig.js, alpha-tested lashes
+  if (cfg.rig === 'rocketbox') { toMixamo(model, clips); prepMaterials(model); }
   if (cfg.rotateY) model.rotation.y = THREE.MathUtils.degToRad(cfg.rotateY);
   model.updateMatrixWorld(true);
   clips.forEach(stripRootMotion);

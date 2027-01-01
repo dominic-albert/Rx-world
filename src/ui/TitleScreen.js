@@ -10,7 +10,7 @@ import { EVENT } from '../data/booths.js';
 const CAPTION_TEXT = {
   title: { big: 'RX WORLD EXPO 2026', small: `${EVENT.dates} · ${EVENT.hall}` },
   city: { small: 'Across the park, a visitor is getting ready for the show…' },
-  desk: { small: 'It all starts at home.' },
+  desk: { small: 'It all starts at the office.' },
 };
 
 export function TitleScreen({ game }) {
@@ -103,6 +103,8 @@ export function SettingsPanel({ onClose }) {
     ${row('Field of view', slider('fov', 50, 75, 1, (v) => v + '°'))}
     ${row('Mouse sensitivity', slider('mouseSensitivity', 0.3, 2.5, 0.05, (v) => v.toFixed(2) + '×'))}
     ${row('Invert mouse Y', toggle('invertY'))}
+    ${row('Sound effects & ambience', toggle('sound'))}
+    ${row('Background music', toggle('music'))}
     ${row('Volume', slider('volume', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'))}
     ${row('Show FPS', toggle('showFps'))}
     ${row('Play intro on launch', toggle('playIntro'))}

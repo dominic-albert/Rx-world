@@ -26,6 +26,7 @@ export class Attendees {
   constructor(scene, nav, wanderers = 26, spots = []) {
     this.nav = nav; this.spots = spots;
     this.list = [];
+    this.keepOut = [];   // { x, z, r }: places walkers step around (e.g. a TV crew filming) — see press.js
     const r = seeded(11);
     const make = (look, x, z, yaw, { seated = false } = {}) => {
       const hi = createPerson(look);
@@ -102,14 +103,25 @@ export class Attendees {
         } else {
           const [tx, tz] = a.path[0];
           const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-          if (d < 0.3) a.path.shift();
+          if (d < 0.3 || this.keepOut.some((k) => Math.hypot(tx - k.x, tz - k.z) < k.r + 0.4)) a.path.shift(); // skip waypoints inside a keep-out
           else {
             // Slow down and wait politely if the player is right in front.
             const pd = Math.sqrt(pd2);
             const blocked = pd < 1.3 && (pdx * dx + pdz * dz) / (pd * d) > 0.5;
             spd = blocked ? 0 : a.speed;
-            p.x += (dx / d) * spd * dt; p.z += (dz / d) * spd * dt;
-            a.yaw = turn(a.yaw, Math.atan2(dx, dz), Math.min(1, dt * 6));
+            let mx = dx / d, mz = dz / d;
+            // Step around keep-out circles: steer sideways (the side that's already closer) as they near one.
+            for (const k of this.keepOut) {
+              const ox = p.x - k.x, oz = p.z - k.z, od = Math.hypot(ox, oz), R = k.r + 0.9;
+              if (od < R && od > 1e-3) {
+                const nx = ox / od, nz = oz / od, push = (R - od) / R;
+                const side = (-nz * mx + nx * mz) >= 0 ? 1 : -1;            // go round on the side they're heading
+                mx += nx * push * 1.5 + -nz * side * push; mz += nz * push * 1.5 + nx * side * push;
+                const n = Math.hypot(mx, mz) || 1; mx /= n; mz /= n;
+              }
+            }
+            p.x += mx * spd * dt; p.z += mz * spd * dt;
+            a.yaw = turn(a.yaw, Math.atan2(mx, mz), Math.min(1, dt * 6));
           }
         }
       } else if (pd2 < 12) {

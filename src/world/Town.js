@@ -1,4 +1,4 @@
-// The open world: a sunny, stylised town wrapped around the RX World Expo venue.
+// The open world: a sunny, stylised town wrapped around the Nexora Expo venue.
 // Two places matter — the visitor's HOME (south, across the park) and the EXPO (north).
 // Everything else is there to make the walk between them feel alive: pastel blocks with
 // shops and balconies, a central park with a fountain and pond, traffic with signals,
@@ -7,9 +7,11 @@
 // Geometry is merged per 130 m chunk (so frustum + shadow culling work) and repeated props
 // are instanced. Static colliders go into the shared CollisionWorld as boxes with heights.
 import * as THREE from 'three';
+import { HALL } from './Collision.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvas, toTexture, FONT, drawMark, signTexture } from './textures.js';
 import { createPerson } from './ModelPeople.js';
+import { EVENT } from '../data/booths.js';
 import { castPerson } from './people.js';
 import { ledScreen, ledMaterial } from './ledscreen.js';
 import {
@@ -156,21 +158,26 @@ function plazaTexture() {
   for (let i = 0; i < 1600; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * 0.04})`; x.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); }
   return toTexture(c, { repeat: [1, 1] });
 }
+// Shrinks the current font until the text fits maxW (keeps signs tidy whatever the show is called).
+function fitFont(x, weight, px, text, maxW) { do { x.font = `${weight} ${px}px ${FONT}`; px -= 2; } while (px > 8 && x.measureText(text).width > maxW); }
+const SHOW = EVENT.name.toUpperCase();
 function flagTexture(i) {
-  const cs = [['#ff3d6e', '#ffffff'], ['#0b1f3a', '#ff3d6e'], ['#1fb5a8', '#ffffff'], ['#ffc23d', '#0b1f3a']][i % 4];
+  const cs = [['#ff3d6e', '#ffffff', '#0b1f3a'], ['#0b1f3a', '#ff3d6e'], ['#1fb5a8', '#ffffff', '#0b1f3a'], ['#ffc23d', '#0b1f3a']][i % 4]; // [bg, text, mark] — the mark's N is white, so no white marks
   const [c, x] = canvas(256, 160);
   x.fillStyle = cs[0]; x.fillRect(0, 0, 256, 160);
-  drawMark(x, 'rx', 128, 70, 90, cs[1]);
-  x.fillStyle = cs[1]; x.font = `700 22px ${FONT}`; x.textAlign = 'center'; x.fillText('WORLD EXPO 2026', 128, 138);
+  drawMark(x, 'nexora', 128, 70, 90, cs[2] || cs[1]);
+  x.fillStyle = cs[1]; fitFont(x, 700, 22, SHOW, 236); x.textAlign = 'center'; x.fillText(SHOW, 128, 138);
   return toTexture(c);
 }
 function expoSignTexture() {
   const [c, x] = canvas(2048, 256);
   x.fillStyle = '#0b1f3a'; x.fillRect(0, 0, 2048, 256);
   x.fillStyle = '#ff3d6e'; x.fillRect(0, 232, 2048, 24);
-  drawMark(x, 'rx', 170, 120, 170, '#ff3d6e');
-  x.fillStyle = '#fff'; x.font = `800 112px ${FONT}`; x.textBaseline = 'middle'; x.fillText('WORLD EXPO 2026', 300, 124);
-  x.font = `500 40px ${FONT}`; x.fillStyle = '#b8c6dc'; x.textAlign = 'right'; x.fillText('INNOVATION HALL A  ·  ENTRANCE', 1990, 124);
+  drawMark(x, 'nexora', 170, 120, 170, '#ff3d6e');
+  const right = `${EVENT.hall.toUpperCase()}  ·  ENTRANCE`;
+  x.font = `500 40px ${FONT}`; const rw = x.measureText(right).width;
+  x.fillStyle = '#fff'; fitFont(x, 800, 112, SHOW, 1990 - rw - 60 - 300); x.textBaseline = 'middle'; x.fillText(SHOW, 300, 124);
+  x.font = `500 40px ${FONT}`; x.fillStyle = '#b8c6dc'; x.textAlign = 'right'; x.fillText(right, 1990, 124);
   return toTexture(c);
 }
 
@@ -255,7 +262,8 @@ export function createTown({ world }) {
   // --- ground: asphalt everywhere, blocks sit on top -------------------------------------
   const asphalt = asphaltTexture(); asphalt.repeat.set(4000 / 9, 4000 / 9);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.95, color: '#ffffff' }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, 135); ground.receiveShadow = true; group.add(ground);
+  // 2 cm below zero: at exactly 0 it was flush with the hall floor (Hall.js) and the two fought.
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.02, 135); ground.receiveShadow = true; group.add(ground);
   // Beyond the playable area the ground fades into warm dust so the haze reads as distance.
   const outer = new THREE.Mesh(new THREE.RingGeometry(560, 2000, 64, 1), new THREE.MeshStandardMaterial({ color: '#cdb99a', roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   outer.rotation.x = -Math.PI / 2; outer.position.set(0, 0.25, 135); group.add(outer);
@@ -532,9 +540,9 @@ export function createTown({ world }) {
     const t = new THREE.Group(); t.position.set(x, KERB, z); t.rotation.y = ry;
     const tex = signTexture({ w: 512, h: 1024, title: '', bg: '#0b1f3a', stripe: false });
     const cx = tex.image.getContext('2d');
-    drawMark(cx, 'rx', 256, 170, 180, '#ff3d6e');
-    cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.font = `800 64px ${FONT}`; cx.fillText('WORLD EXPO', 256, 330);
-    cx.font = `500 40px ${FONT}`; cx.fillStyle = '#b8c6dc'; cx.fillText('Innovation Hall A', 256, 390);
+    drawMark(cx, 'nexora', 256, 170, 180, '#ff3d6e');
+    cx.fillStyle = '#fff'; cx.textAlign = 'center'; fitFont(cx, 800, 64, `${EVENT.short} EXPO`, 470); cx.fillText(`${EVENT.short} EXPO`, 256, 330);
+    cx.font = `500 40px ${FONT}`; cx.fillStyle = '#b8c6dc'; cx.fillText(EVENT.hall, 256, 390);
     cx.fillStyle = '#ff3d6e'; cx.font = `800 220px ${FONT}`; cx.fillText(ry === 0 ? '↑' : '↓', 256, 680);
     cx.fillStyle = '#fff'; cx.font = `600 44px ${FONT}`; cx.fillText(ry === 0 ? 'Straight ahead' : 'Back to the park', 256, 800);
     tex.needsUpdate = true;
@@ -548,7 +556,13 @@ export function createTown({ world }) {
   const expoSign = expoSignTexture();
   {
     const plaza = B('plaza', 0, 0);
-    plaza.flat(EXPO.x0, EXPO.x1, EXPO.z0, EXPO.z1, 0.02, col('#ffffff'), 8);
+    // Paving around the hall, not under it: one slab over the whole block sat 2 cm above the hall
+    // floor and covered its floor graphics (the entrance logo vanished as the camera moved).
+    const { minX: hx0, maxX: hx1, minZ: hz0, maxZ: hz1 } = HALL;   // the hall floor's own edges (Hall.js)
+    plaza.flat(EXPO.x0, EXPO.x1, EXPO.z0, hz0, 0.02, col('#ffffff'), 8);   // north
+    plaza.flat(EXPO.x0, EXPO.x1, hz1, EXPO.z1, 0.02, col('#ffffff'), 8);   // south (entrance side)
+    plaza.flat(EXPO.x0, hx0, hz0, hz1, 0.02, col('#ffffff'), 8);           // west
+    plaza.flat(hx1, EXPO.x1, hz0, hz1, 0.02, col('#ffffff'), 8);           // east
     // shell around the hall (outward-facing faces only; the hall interior is in Hall.js)
     const S = B('paint', 0, 0), H = 15, X0 = -40.6, X1 = 40.6, Z0 = -30.6, Z1 = 30.6;
     const white = col('#f3f4f6'), glassC = col('#34506e'), coral = col('#ff3d6e'), navy = col('#0b1f3a');
@@ -592,7 +606,7 @@ export function createTown({ world }) {
     let ledAcc = 0;
     updaters.push((t, dt) => { ledAcc += dt; if (ledAcc > 0.1) { ledAcc = 0; pylonLed.update(t); } });
     // Carpeted approach from the plaza to the doors, edged in coral.
-    const runner = new THREE.Mesh(new THREE.PlaneGeometry(7, 26), new THREE.MeshStandardMaterial({ color: '#17294a', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(7, 26), new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     runner.rotation.x = -Math.PI / 2; runner.position.set(0, 0.045, Z1 + 13); runner.receiveShadow = true; group.add(runner);
     for (const sd of [-1, 1]) { const e = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 26), new THREE.MeshBasicMaterial({ color: '#ff3d6e', polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); e.rotation.x = -Math.PI / 2; e.position.set(sd * 3.6, 0.06, Z1 + 13); group.add(e); }
     const big = new THREE.Mesh(new THREE.PlaneGeometry(40, 5), new THREE.MeshStandardMaterial({ map: expoSign, emissive: '#fff', emissiveMap: expoSign, emissiveIntensity: 0.2 }));
@@ -634,7 +648,7 @@ export function createTown({ world }) {
     const sh = B('paint', 32, 61); sh.box(26, 36, 2.6, 2.8, 60.2, 62.6, col('#2f3a48'), { bottom: true }); sh.box(26, 26.15, 0, 2.6, 60.2, 62.4, col('#3a3f47')); sh.box(35.85, 36, 0, 2.6, 60.2, 62.4, col('#3a3f47'));
     sh.box(26, 36, 0, 2.6, 60.2, 60.32, col('#9fb6c9')); sh.box(27, 35, 0.45, 0.55, 60.6, 61.2, col('#c98a3a'));
     collide(26, 60.2, 36, 60.5, 3);
-    const ts = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.6), new THREE.MeshStandardMaterial({ map: signTexture({ w: 512, h: 200, title: 'SHUTTLE · TAXI', sub: 'RX World Expo', bg: '#ff3d6e', accent: '#0b1f3a' }) }));
+    const ts = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.6), new THREE.MeshStandardMaterial({ map: signTexture({ w: 512, h: 200, title: 'SHUTTLE · TAXI', sub: EVENT.name, bg: '#ff3d6e', accent: '#0b1f3a' }) }));
     ts.position.set(31, 1.6, 60.12); ts.rotation.y = Math.PI; group.add(ts);
     // low kerb strip around the expo grounds (walkable)
     const k = B('kerb', 0, 0);
@@ -923,7 +937,7 @@ export function createTown({ world }) {
       hairStyle: fem ? pick(['long', 'bun', 'long']) : pick(['short', 'buzz', 'quiff']), skirt: fem && r() > 0.6, sleeves: r() > 0.5 ? 'short' : 'long',
       shoes: pick(['#1a1a1a', '#f0f0f0', '#5a4630']), height: (fem ? 0.95 : 1) + (r() - 0.5) * 0.08, shadow: true, toon: true,
     };
-    const hi = createPerson(look), lod = hi.root;
+    const hi = createPerson(look, { street: true }), lod = hi.root;
     group.add(lod);
     peds.push({ lp, s, speed, lod, hi, pos: { x: 0, z: 0, yaw: 0 }, wait: 0 });
   };
@@ -933,7 +947,7 @@ export function createTown({ world }) {
   const idlers = [];
   for (const [x, z, yaw] of [[-6, 44, 0.6], [-5, 45.2, -2.4], [7, 43, -0.8], [8.2, 43.6, 2.2], [12, 52, 3.0], [-13, 51, 1.4], [-12, 52.2, -1.8]]) {
     const look = castPerson(r); if (look.prop === 'phone' && r() < 0.5) look.prop = null;
-    const h = createPerson(look);
+    const h = createPerson(look, { street: true });
     h.root.position.set(x, 0, z); h.root.rotation.y = yaw; group.add(h.root); idlers.push(h);
   }
   // Exhibition-day footfall: visitors streaming across the plaza to the main doors (and a few
@@ -948,7 +962,7 @@ export function createTown({ world }) {
   };
   for (let i = 0; i < 14; i++) {
     const look = castPerson(r);
-    const hi = createPerson(look), lod = hi.root; group.add(lod);
+    const hi = createPerson(look, { street: true }), lod = hi.root; group.add(lod);
     const a = { lod, hi, out: i % 4 === 3, speed: 1.05 + r() * 0.35, pos: { x: 0, z: 0 } };
     resetArrival(a, true); arrivals.push(a);
   }
@@ -977,13 +991,11 @@ export function createTown({ world }) {
   const { group: cloudGroup, clouds } = createClouds(r); group.add(cloudGroup);
   updaters.push((t, dt) => clouds.forEach((c) => { c.position.x += dt * 2.5; if (c.position.x > 760) c.position.x = -760; }));
   const beacon = new THREE.Group(); beacon.position.set(EXPO_DOOR.x, 0, EXPO_DOOR.z + 6);
-  const bcol = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.2, 60, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#ff3d6e', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
-  bcol.position.y = 30; beacon.add(bcol);
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshBasicMaterial({ color: '#ff3d6e', toneMapped: false })); gem.position.y = 4.2; beacon.add(gem);
-  const ringM = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.6, 48), new THREE.MeshBasicMaterial({ color: '#ff3d6e', transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false }));
+  // A quiet marker only (no glowing pink column): a soft white ring that pulses on the ground.
+  const ringM = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.45, 64), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
   ringM.rotation.x = -Math.PI / 2; ringM.position.y = 0.05; beacon.add(ringM);
   group.add(beacon);
-  updaters.push((t) => { gem.rotation.y = t * 1.6; gem.position.y = 4.2 + Math.sin(t * 2.4) * 0.3; ringM.scale.setScalar(1 + (t % 1.6) * 0.25); ringM.material.opacity = 0.7 * (1 - (t % 1.6) / 1.6); });
+  updaters.push((t) => { ringM.scale.setScalar(1 + (t % 2.4) * 0.12); ringM.material.opacity = 0.35 * (1 - (t % 2.4) / 2.4); });
 
   // Stand-in glazing for the entrance when the hall interior isn't being drawn (seen from afar).
   const entranceGlass = new THREE.Mesh(new THREE.PlaneGeometry(20, 6), new THREE.MeshStandardMaterial({ color: '#2c4058', roughness: 0.15, metalness: 0.4 }));
@@ -992,12 +1004,17 @@ export function createTown({ world }) {
   // --- interface ----------------------------------------------------------------------------
   const fog = new THREE.Fog(HAZE, 170, 1050);
   const _cp = new THREE.Vector3();
+  // From inside the hall the town shows only through the glazed entrance; when that opening is out
+  // of view the whole town (hundreds of draw calls) is skipped.
   return {
-    group, fog, map, sky,
+    group, fog, map, sky, cloudGroup,
     set onHorn(fn) { horn = fn; },
     setBeacon(on) { beacon.visible = on; },
     setEntranceGlass(on) { entranceGlass.visible = on; },
     update(dt, t, camera, player) {
+      // Always drawn: hiding the town whenever the doorway left the view made the whole outdoor
+      // ground appear in one go as the visitor turned. The renderer culls what is off screen anyway.
+      group.visible = true;
       sky.position.copy(camera.position);
       updaters.forEach((u) => u(t, dt));
       updateTraffic(t, dt, player);

@@ -4,6 +4,7 @@ import { html, Icon, Colleqt, fmtTime } from './html.js';
 import { store, useStore } from '../state/store.js';
 import { BOOTH_BY_ID, qrPayload, boothFromPayload } from '../data/booths.js';
 import { collectFromBooth } from '../state/actions.js';
+import { offerFor } from './RxNowApp.js';
 import { qrDataURL, shade } from '../world/textures.js';
 
 export function BoothPanel({ id }) {
@@ -12,6 +13,7 @@ export function BoothPanel({ id }) {
   const [openProd, setOpenProd] = useState(0);
   const [scanning, setScanning] = useState(false);
   const item = s.collection.find((c) => c.boothId === id);
+  const offer = (s.offers || []).find((o) => o.boothId === id);
 
   return html`
     <aside class="side-panel glass">
@@ -43,19 +45,38 @@ export function BoothPanel({ id }) {
           <h4>Collect information</h4>
           ${item ? html`
             <div class="collect-card done">
-              <div class="head"><${Colleqt} /><div><b>Brochure collected</b><div class="dim" style="font-size:12px">${item.title}</div></div></div>
-              <p class="muted">Saved to your collection at ${fmtTime(item.collectedAt)} via ${item.method === 'camera' ? 'camera scan' : 'simulated scan'}.</p>
-              <div class="actions">
-                <button class="btn btn-ghost btn-sm" onClick=${() => store.set({ openItem: item.id })}>Open brochure</button>
+              <div class="cc-top">
+                <span class="cc-tick">${Icon.check}</span>
+                <div class="cc-text">
+                  <b>Brochure collected</b>
+                  <small>${item.title}</small>
+                  <small class="cc-where">Saved at ${fmtTime(item.collectedAt)} · ${item.method === 'camera' ? 'camera scan' : 'simulated scan'}</small>
+                </div>
               </div>
+              <button class="btn btn-ghost btn-sm cc-go" onClick=${() => store.set({ openItem: item.id })}>Open brochure</button>
             </div>` : html`
             <div class="collect-card">
-              <div class="head"><${Colleqt} /><div><b>Collect with Colleqt</b><div class="dim" style="font-size:12px">In RX Now · QR code on the ${b.name} counter</div></div></div>
-              <p class="muted">Scan the booth's QR code to save the <b style="font-size:13px;color:#fff">${b.brochure.title}</b> (${b.brochure.pages} pages) to your collection.</p>
-              <div class="actions">
-                <button class="btn btn-primary" onClick=${() => setScanning(true)}>${Icon.camera} Scan QR code</button>
+              <div class="cc-top">
+                <img class="cc-qr" src=${qrDataURL(qrPayload(b), 4)} alt="" />
+                <div class="cc-text">
+                  <b>Scan to collect the brochure</b>
+                  <small>${b.brochure.title} · ${b.brochure.pages} pages</small>
+                  <small class="cc-where"><${Colleqt} /> With Colleqt in RX Now · the code is on the ${b.code} counter</small>
+                </div>
               </div>
+              <button class="btn btn-primary cc-go" onClick=${() => store.set({ phone: true, phoneView: 'collect', phoneBooth: id })}>${Icon.camera} Scan with Nexora NOW</button>
+              <button class="cc-cam" onClick=${() => setScanning(true)}>or use this device's camera</button>
             </div>`}
+        </section>
+        <section>
+          <h4>Show offer</h4>
+          <div class="collect-card ${offer ? 'done' : ''}">
+            <div class="cc-top">
+              <span class="cc-tick" style=${offer ? null : { background: b.color }}>${offer ? Icon.check : '%'}</span>
+              <div class="cc-text"><b>${offerFor(b).title}</b><small>${offer ? 'Collected in Nexora NOW · show only' : 'Collect it in Nexora NOW, under Offers'}</small></div>
+            </div>
+            <button class="btn ${offer ? 'btn-ghost' : 'btn-primary'} btn-sm cc-go" onClick=${() => store.set({ phone: true, phoneView: 'offers', phoneBooth: null })}>${offer ? 'View my offers' : 'Collect a show offer'}</button>
+          </div>
         </section>
       </div>
       <div class="panel-foot">

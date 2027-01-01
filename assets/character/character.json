@@ -1,7 +1,25 @@
 {
-  "model": "businessman-rigged.glb",
-  "animations": {},
-  "height": 1.8,
+  "model": "../characters/rocketbox/Business_Male_01.mid.glb",
+  "rig": "rocketbox",
+  "animations": {
+    "pack": "../characters/rocketbox/rocketbox-anims-male.glb"
+  },
+  "clips": [
+    "idle",
+    "walk",
+    "talk",
+    "listen",
+    "wave"
+  ],
+  "height": 1.82,
   "rotateY": 0,
-  "credit": "Businessman by Grab3D (grab3d.com/models/characters/businessman/) \u2014 CC0 1.0, AI-assisted (Meshy) and cleaned up in Blender"
+  "credit": "Business_Male_01 from Microsoft Rocketbox (MIT, (c) 2020 Microsoft) via rocketbox-threejs",
+  "previous": {
+    "model": "businessman-rigged.glb",
+    "credit": "Businessman by Grab3D (grab3d.com/models/characters/businessman/) - CC0 1.0"
+  },
+  "alias": {
+    "sit": "sit_chair_idle",
+    "type": "sit_table_idle"
+  }
 }

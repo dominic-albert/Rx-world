@@ -1,7 +1,7 @@
 // Exhibitor booth: raised platform, branded walls, hanging sign, screen, counter with QR stand,
 // category-specific product displays and a staff member. Local +Z is the open (aisle) side.
 import * as THREE from 'three';
-import { boothWallTexture, boothScreen, carpetTexture, qrTexture, signTexture, shade, ringTexture } from './textures.js';
+import { boothWallTexture, boothScreen, carpetTexture, qrTexture, signTexture, shade, ringTexture, poolTexture } from './textures.js';
 import { qrPayload } from '../data/booths.js';
 import { createPerson } from './ModelPeople.js';
 import { castPerson, seeded } from './people.js';
@@ -10,7 +10,7 @@ const white = new THREE.MeshStandardMaterial({ color: '#f4f5f7', roughness: 0.35
 const graphite = new THREE.MeshStandardMaterial({ color: '#25282e', roughness: 0.5, metalness: 0.3 });
 const chrome = new THREE.MeshStandardMaterial({ color: '#d9dde3', roughness: 0.15, metalness: 0.9 });
 const glass = new THREE.MeshPhysicalMaterial({ color: '#dff3ff', roughness: 0.05, metalness: 0, transmission: 0.9, transparent: true, opacity: 0.25, depthWrite: false });
-let ringTex;
+let ringTex, poolTex, beamTex;
 
 function box(w, h, d, m, x = 0, y = 0, z = 0, o = {}) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -63,6 +63,33 @@ export function createBooth(b) {
   [-W / 2 + 0.3, W / 2 - 0.3].forEach((x) => group.add(box(0.12, 4.6, 0.12, graphite, x, 0, -D / 2 + 1.2, { cast: false })));
   const light = new THREE.PointLight('#fff1dc', 40, 13, 1.8);
   light.position.set(0, 4.2, 0); group.add(light);
+
+  // What the four truss spots actually throw: a soft beam through the air and a pool on the
+  // stand. Real spotlights would be four more lights per booth, twenty-four across the hall;
+  // these are additive geometry, two draw calls a booth, and they are what sells the lighting rig.
+  const TILT = 0.6, DROP = 4.33, REACH = DROP * Math.tan(TILT);
+  const beamLen = Math.hypot(DROP, REACH);
+  poolTex ||= poolTexture(0.62);
+  beamTex ||= poolTexture(0.5);
+  const beamMat = new THREE.MeshBasicMaterial({ map: beamTex, color: '#fff0d2', transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const beamGeo = new THREE.ConeGeometry(0.95, beamLen, 14, 1, true);
+  beamGeo.translate(0, -beamLen / 2, 0);                 // apex at the fixture, opening downward
+  const spotX = [0, 1, 2, 3].map((i) => -W / 2 + W * (i + 0.5) / 4);
+  const beams = new THREE.InstancedMesh(beamGeo, beamMat, 4);
+  beams.renderOrder = 3;
+  spotX.forEach((x, i) => beams.setMatrixAt(i, new THREE.Matrix4().compose(
+    new THREE.Vector3(x, 4.33, -D / 2 + 1.33),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(-TILT, 0, 0)),
+    new THREE.Vector3(1, 1, 1))));
+  group.add(beams);
+  const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: '#fff0d2', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), poolMat, 4);
+  pools.renderOrder = 2;
+  spotX.forEach((x, i) => pools.setMatrixAt(i, new THREE.Matrix4().compose(
+    new THREE.Vector3(x, 0.135, -D / 2 + 1.33 + REACH),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)),
+    new THREE.Vector3(4.6, 4.6, 1))));
+  group.add(pools);
 
   // Hanging brand sign (four-sided)
   const signMat = new THREE.MeshStandardMaterial({ map: signTexture({ w: 1024, h: 256, title: b.name, bg: [shade(b.color, -0.35), b.color], accent: b.accent, mark: b.mark, markColor: '#fff' }), roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0.12 });

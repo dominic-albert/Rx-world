@@ -9,7 +9,7 @@ import { HALL } from '../world/Collision.js';
 import { navigateTo } from '../state/actions.js';
 
 const AREAS = [
-  { label: 'CONFERENCE', minX: -9, maxX: 9, minZ: -29.5, maxZ: -16.4, color: 'rgba(150,110,230,.35)' },
+  { label: 'CONFERENCE', minX: -15.8, maxX: 15.8, minZ: -29.8, maxZ: -15.8, color: 'rgba(150,110,230,.35)' },
   { label: 'CAFÉ', minX: 22, maxX: 37, minZ: 14.5, maxZ: 27, color: 'rgba(255,170,80,.28)' },
   { label: 'LOUNGE', minX: -37, maxX: -22, minZ: 14.5, maxZ: 27, color: 'rgba(80,200,170,.26)' },
 ];
@@ -46,7 +46,7 @@ function townBase(map) {
   // expo + home
   const e = map.expo;
   x.fillStyle = 'rgba(255,61,110,.85)'; x.fillRect(X(e.x0), Z(e.z0), (e.x1 - e.x0) * k, (e.z1 - e.z0) * k);
-  x.fillStyle = '#fff'; x.font = `800 ${16 * k}px sans-serif`; x.textAlign = 'center'; x.fillText('RX WORLD EXPO', X(0), Z(4));
+  x.fillStyle = '#fff'; x.font = `800 ${16 * k}px sans-serif`; x.textAlign = 'center'; x.fillText('NEXORA EXPO', X(0), Z(4));
   x.fillStyle = C.home; x.fillRect(X(-5.8), Z(267.9), 7.6 * k, 7.9 * k);
   baseCache = { canvas: c, k };
   return baseCache;
@@ -54,7 +54,7 @@ function townBase(map) {
 
 function districtName(p, where) {
   if (where === 'hall') return 'Innovation Hall A';
-  if (Math.abs(p.x) < 54 && p.z > -64 && p.z < 64) return 'RX World Expo · Plaza';
+  if (Math.abs(p.x) < 54 && p.z > -64 && p.z < 64) return 'Nexora Expo · Plaza';
   if (Math.abs(p.x) < 54 && p.z > 76 && p.z < 244) return 'Central Park';
   if (Math.abs(p.x) < 54 && p.z > 250 && p.z < 334) return 'Linden Street · Home';
   if (p.z > 250) return 'Southside';
@@ -108,9 +108,9 @@ export function Minimap({ game }) {
 
   // ---------- collapsed radar ----------
   useEffect(() => {
-    if (expanded) return;
+    if (expanded || s.radarHidden) return;
     const cv = ref.current, ctx = cv.getContext('2d');
-    const D = 196, R = D / 2, dpr = Math.min(2, devicePixelRatio);
+    const D = 136, R = D / 2, dpr = Math.min(2, devicePixelRatio);
     cv.width = D * dpr; cv.height = D * dpr; cv.style.width = D + 'px'; cv.style.height = D + 'px';
     const base = townBase(game.town.map), b = game.town.map.bounds;
     let raf, zoom = 0.75;
@@ -164,7 +164,7 @@ export function Minimap({ game }) {
     };
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [expanded]);
+  }, [expanded, !!s.radarHidden]);
 
   // ---------- expanded map ----------
   useEffect(() => {
@@ -196,7 +196,7 @@ export function Minimap({ game }) {
       // labels
       if (mode === 'town') {
         const lab = (t, x, z, c = '#fff') => { ctx.fillStyle = 'rgba(10,12,20,.7)'; const tx = ox + x * sc, ty = oz + z * sc; ctx.font = '800 12px sans-serif'; const w = ctx.measureText(t).width + 14; ctx.beginPath(); ctx.roundRect(tx - w / 2, ty - 11, w, 22, 11); ctx.fill(); ctx.fillStyle = c; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, tx, ty + 0.5); };
-        lab('RX WORLD EXPO', 0, -44, '#ff8fab'); lab('CENTRAL PARK', 0, 120, '#9be3a6'); lab('HOME', -2, 292, '#ffc94d'); lab('METRO', 150, 20, '#cfd6e6');
+        lab('NEXORA EXPO', 0, -44, '#ff8fab'); lab('CENTRAL PARK', 0, 120, '#9be3a6'); lab('HOME', -2, 292, '#ffc94d'); lab('METRO', 150, 20, '#cfd6e6');
       }
       ctx.save(); ctx.translate(ox + p.x * sc, oz + p.z * sc); ctx.rotate(Math.PI - p.yaw); drawArrow(ctx, 1.6); ctx.restore();
     };
@@ -205,7 +205,7 @@ export function Minimap({ game }) {
   }, [expanded, mode]);
 
   const onClick = (e) => {
-    if (!expanded) { store.set({ mapExpanded: true }); return; }
+    if (!expanded) { store.set({ phone: true, phoneView: 'map', phoneBooth: null }); return; } // the map lives in the app
     if (mode !== 'hall') return;
     const r = ref.current.getBoundingClientRect();
     const [x, z] = ref.current.__toWorld(e.clientX - r.left, e.clientY - r.top);
@@ -217,10 +217,14 @@ export function Minimap({ game }) {
     navigateTo(id);
   };
 
+  if (!expanded && s.radarHidden) {
+    return html`<button class="radar-pill glass" onClick=${() => store.set({ radarHidden: false })} title="Show the map">⌖ <span>Map</span> ▴</button>`;
+  }
   if (!expanded) {
-    return html`<div class="radar" onClick=${onClick} title="Open map (M)">
-      <canvas ref=${ref}></canvas>
-      <div class="radar-label" ref=${labelRef}><span>${districtName(game.getPose(), s.where)}</span><span class="kbd">M</span></div>
+    return html`<div class="radar">
+      <button class="radar-min" onClick=${() => store.set({ radarHidden: true })} title="Collapse the map" aria-label="Collapse the map">–</button>
+      <canvas ref=${ref} onClick=${onClick} title="Open the map in RX Now (M)"></canvas>
+      <div class="radar-label" ref=${labelRef}><span>${districtName(game.getPose(), s.where)}</span></div>
     </div>`;
   }
   return html`
@@ -238,6 +242,6 @@ export function Minimap({ game }) {
       ${mode === 'hall' && html`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
         ${BOOTHS.map((b) => html`<button class="chip ${s.navTarget === b.id ? 'on' : ''}" onClick=${() => go(b.id)}>${b.code} ${b.name}${s.visited[b.id] ? ' ✓' : ''}</button>`)}
       </div>`}
-      ${mode === 'town' && html`<div class="legend"><span><i style="background:#ff3d6e"></i>RX World Expo</span><span><i style="background:#ffc94d"></i>Home</span><span><i style="background:#2f6a45"></i>Park</span><span><i style="background:#3a86a8"></i>Water</span></div>`}
+      ${mode === 'town' && html`<div class="legend"><span><i style="background:#ff3d6e"></i>Nexora Expo</span><span><i style="background:#ffc94d"></i>Home</span><span><i style="background:#2f6a45"></i>Park</span><span><i style="background:#3a86a8"></i>Water</span></div>`}
     </div>`;
 }

@@ -12,15 +12,15 @@ export class Navigation {
   constructor(scene, nav, targets) {
     this.nav = nav; this.targets = targets; // id -> { approachPoint, interactPoint, radius, data }
     this.path = null; this.repath = 0; this.length = 0;
-    const mat = new THREE.MeshBasicMaterial({ map: chevronTexture(), color: '#ff3d6e', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+    const mat = new THREE.MeshBasicMaterial({ map: chevronTexture(), color: '#3dff8a', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
     this.chevrons = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.7, 0.7), mat, MAX);
     this.chevrons.count = 0; this.chevrons.renderOrder = 3; this.chevrons.frustumCulled = false;
     scene.add(this.chevrons);
 
     this.beacon = new THREE.Group();
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 12, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ff3d6e', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 12, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#3dff8a', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     col.position.y = 6; this.beacon.add(col);
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: '#ff3d6e', toneMapped: false }));
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: '#3dff8a', toneMapped: false }));
     gem.position.y = 3.2; this.beacon.add(gem); this.gem = gem;
     this.beacon.visible = false; scene.add(this.beacon);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3();

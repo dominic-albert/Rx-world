@@ -4,7 +4,7 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 
 const KEY = 'rxworld.settings.v1';
 export const QUALITY = ['auto', 'low', 'medium', 'high'];
-const DEFAULTS = { quality: 'auto', fov: 58, mouseSensitivity: 1, invertY: false, volume: 0.7, showFps: false, playIntro: true };
+const DEFAULTS = { quality: 'auto', fov: 58, mouseSensitivity: 1, invertY: false, volume: 0.7, sound: true, music: true, showFps: false, playIntro: true, subtitles: true, reduceMotion: false, textScale: 1 };
 
 let state = { ...DEFAULTS };
 try { state = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}

@@ -2,8 +2,6 @@
 import { store, toast, completeStep } from './store.js';
 import { BOOTHS } from '../data/booths.js';
 
-export const EXTRA_GOAL = 3; // "Additional exhibitors explored" completes at this many collected booths
-
 // Adds the booth's brochure to the local collection. This is prototype-only state:
 // there is no RX Now / Colleqt backend — items live in this browser session.
 export function collectFromBooth(booth, method) {
@@ -19,12 +17,7 @@ export function collectFromBooth(booth, method) {
   };
   const visited = { ...s.visited, [booth.id]: Date.now() };
   store.set({ collection: [...s.collection, item], visited });
-  if (completeStep('collected')) toast('Journey: first QR information collected', 'success');
-  const count = Object.keys(visited).length;
-  if (count >= EXTRA_GOAL) {
-    store.set({ journey: { ...store.get().journey, explorer: true } });
-    if (count === EXTRA_GOAL) toast(`Journey complete: ${EXTRA_GOAL} exhibitors explored`, 'success', 4500);
-  }
+  if (completeStep('collected')) toast(`Journey: ${booth.name} details saved to My Timeline`, 'success', 4200);
   return item;
 }
 
